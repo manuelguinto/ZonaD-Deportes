@@ -1,0 +1,22 @@
+server:
+  port: ${PORT:8080}
+spring:
+  application:
+    name: zonad-deportes-services
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+zonad:
+  timezone: ${ZONAD_TIMEZONE:America/Mexico_City}
+  cors:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}

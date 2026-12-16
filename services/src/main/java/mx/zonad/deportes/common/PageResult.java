@@ -1,0 +1,5 @@
+package mx.zonad.deportes.common;
+
+import java.util.List;
+
+public record PageResult<T>(List<T> items, String nextCursor, boolean hasMore) {}

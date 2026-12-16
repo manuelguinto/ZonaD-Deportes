@@ -1,0 +1,3 @@
+zonad:
+  security:
+    emulator: true

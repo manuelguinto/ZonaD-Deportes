@@ -1,0 +1,11 @@
+{
+  "indexes": [
+    {"collectionGroup":"partidos","queryScope":"COLLECTION","fields":[
+      {"fieldPath":"activo","order":"ASCENDING"},{"fieldPath":"fechaHoraInicio","order":"ASCENDING"}]},
+    {"collectionGroup":"lideres","queryScope":"COLLECTION","fields":[
+      {"fieldPath":"activo","order":"ASCENDING"},{"fieldPath":"totalPuntos","order":"DESCENDING"}]},
+    {"collectionGroup":"posiciones","queryScope":"COLLECTION","fields":[
+      {"fieldPath":"grupoId","order":"ASCENDING"},{"fieldPath":"puntosClasificacion","order":"DESCENDING"}]}
+  ],
+  "fieldOverrides":[]
+}

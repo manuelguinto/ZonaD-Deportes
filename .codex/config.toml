@@ -1,0 +1,5 @@
+[features]
+multi_agent_v2 = true
+
+[agents]
+max_concurrent_threads_per_session = 4

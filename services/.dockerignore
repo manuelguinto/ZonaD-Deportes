@@ -1,0 +1,12 @@
+target
+.git
+.env
+firebase-export
+
+.env.*
+*.log
+*.pem
+*.key
+*serviceAccount*.json
+*firebase-adminsdk*.json
+.firebase/

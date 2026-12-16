@@ -1,0 +1,25 @@
+@tailwind components;
+@tailwind utilities;
+:root {
+  --navy: #0C2D52;
+  --navy-dark: #081F39;
+  --blue: #2B5D8C;
+  --blue-soft: #DCEBF8;
+  --surface-blue: #EDF4FB;
+  --surface: #F8FBFF;
+  --ink: #122842;
+  --dim: #536880;
+  --line: #dbe5ef;
+  --control-line: #c9d8e8;
+  --card-shadow: 0 12px 36px rgba(12,45,82,.10);
+  color: var(--ink);
+  background: #f4f8fc;
+  accent-color: var(--navy);
+}
+body {min-height:100vh;background:linear-gradient(180deg,#f7faff,var(--surface-blue))}
+::selection {background:rgba(41,94,141,.16)}
+*,*::before,*::after{box-sizing:border-box}
+button,a,select{touch-action:manipulation}
+button,select{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}

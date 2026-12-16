@@ -1,0 +1,28 @@
+{
+  "name": "zonad-portales",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "stack": "node dev/stack.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^1.93.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "autoprefixer": "10.6.1",
+    "postcss": "8.5.28",
+    "tailwindcss": "3.4.19",
+    "typescript": "5.7.3",
+    "vite": "6.4.3"
+  }
+}

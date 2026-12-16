@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "public": "dist",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "rewrites": [
+      {
+        "source": "/api/v1/**",
+        "run": { "serviceId": "zonad-deportes-services", "region": "us-central1" }
+      }
+    ]
+  }
+}

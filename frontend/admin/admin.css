@@ -1,0 +1,60 @@
+.zd-admin {
+  background: transparent;
+  color: var(--ink);
+  font: 1rem/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.zd-admin *, .zd-admin *::before, .zd-admin *::after { box-sizing: border-box }
+.zd-admin :where(h1,h2,p,fieldset) { margin: 0 }
+.zd-admin fieldset { border: 0; padding: 0; min-width: 0 }
+.zd-admin header a { color: white }
+.zd-admin header {
+  background: var(--navy);
+  color: white;
+  padding: 1rem;
+}
+.zd-admin header strong { font-size: clamp(1rem,3vw,1.4rem); letter-spacing: -.04em }
+.zd-admin header span { color: var(--blue-soft) }
+.zd-admin header a { font-size: .85rem; text-decoration: underline; text-underline-offset: .25rem }
+.zd-admin h1 { font-weight: 850; font-size: clamp(1.9rem,5vw,2.75rem); letter-spacing: -.045em }
+.zd-admin h2 { font-size: 1.18rem; font-weight: 750; margin: .2rem 0 }
+.zd-admin small { color: var(--dim); font-size: .72rem; font-weight: 750; letter-spacing: .08em }
+.zd-admin p { font-size: .93rem; color: var(--dim) }
+.zd-admin .zd-card {
+  background: white;
+  padding: clamp(1rem,3vw,2rem);
+  border-radius: 1.2rem;
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+  align-self: start;
+}
+.zd-admin button, .zd-admin input, .zd-admin select, .zd-admin textarea {
+  background: white;
+  color: var(--navy);
+  border: 1px solid var(--control-line);
+  border-radius: .65rem;
+  min-height: 44px;
+  padding: .6rem .85rem;
+  max-width: 100%;
+}
+.zd-admin label { display: grid; gap: .4rem; font-size: .9rem; font-weight: 650; min-width: 0 }
+.zd-admin input, .zd-admin select, .zd-admin textarea { width: 100%; min-width: 0; font-size: 1rem; font-weight: 450 }
+.zd-admin textarea { resize: vertical }
+.zd-admin input[type="checkbox"] { width: 1.4rem; accent-color: var(--navy) }
+.zd-admin button { font-size: .87rem; font-weight: 700; cursor: pointer }
+.zd-admin nav button { text-align: left; background: transparent; border-color: transparent }
+.zd-admin button[aria-current] { background: var(--navy); color: white }
+.zd-admin button.zd-primary { background: var(--navy); border-color: var(--navy); color:white }
+.zd-admin button.zd-primary:enabled:hover { background:var(--navy-dark) }
+.zd-admin button:not(.zd-primary):not([aria-current]):enabled:hover { background:var(--surface-blue) }
+.zd-admin h1,.zd-admin h2 { color:var(--navy) }
+.zd-admin :is(input,textarea,select):focus { border-color:var(--blue);box-shadow:0 0 0 4px rgba(43,93,140,.1) }
+.zd-admin button:enabled:hover { border-color: var(--navy); box-shadow: 0 2px 6px rgba(12,45,82,.10) }
+.zd-admin button:disabled { opacity: .62; cursor: wait }
+.zd-admin :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+.zd-admin article { border-top: 1px solid var(--line); display: grid; gap: .85rem; padding: 1.15rem 0 }
+.zd-admin [role="alert"] { padding: 1rem; margin: .8rem 0; color: #932127; background: #fff1f1; border-radius: .6rem }
+@media (min-width: 1024px) {
+  .zd-admin article { grid-template-columns: minmax(0,1fr) minmax(0,55%); align-items: center }
+  .zd-admin article > div:last-child { justify-content: end }
+}

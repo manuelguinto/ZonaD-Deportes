@@ -1,0 +1,716 @@
+{
+  "info": {
+    "name": "ZonaD Deportes · demo local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{firebaseIdToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "torneoId",
+      "value": "torneoId-demo"
+    },
+    {
+      "key": "divisionId",
+      "value": "divisionId-demo"
+    },
+    {
+      "key": "partidoId",
+      "value": "partidoId-demo"
+    },
+    {
+      "key": "importacionId",
+      "value": "importacionId-demo"
+    },
+    {
+      "key": "inscripcionId",
+      "value": "inscripcionId-demo"
+    },
+    {
+      "key": "jugadorId",
+      "value": "jugadorId-demo"
+    }
+  ],
+  "item": [
+    {
+      "name": "GET /public/deportes",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/deportes",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/categorias",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/categorias",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}/divisiones",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}/divisiones",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /public/torneos/{{torneoId}}/divisiones/{{divisionId}}/resumen",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/public/torneos/{{torneoId}}/divisiones/{{divisionId}}/resumen",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "GET /admin/equipos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/equipos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/equipos/equipo-demo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/equipos/equipo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST /admin/equipos",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/equipos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"equipo-demo\",\n  \"nombre\": \"Demo\"\n}"
+        }
+      }
+    },
+    {
+      "name": "PUT /admin/equipos/equipo-demo",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/equipos/equipo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "PATCH /admin/equipos/equipo-demo",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/equipos/equipo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 2\n}"
+        }
+      }
+    },
+    {
+      "name": "DELETE /admin/equipos/equipo-demo",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/equipos/equipo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/divisiones",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST /admin/torneos/{{torneoId}}/divisiones",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"{{divisionId}}\",\n  \"nombre\": \"Demo\",\n  \"deporteId\": \"FUTBOL\"\n}"
+        }
+      }
+    },
+    {
+      "name": "PUT /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 2\n}"
+        }
+      }
+    },
+    {
+      "name": "DELETE /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"grupo-demo\",\n  \"nombre\": \"Demo\"\n}"
+        }
+      }
+    },
+    {
+      "name": "PUT /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Demo actualizado\",\n  \"version\": 2\n}"
+        }
+      }
+    },
+    {
+      "name": "DELETE /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/grupos/grupo-demo",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/publicar",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/publicar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/finalizar",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/finalizar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/finalizar",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/finalizar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/cancelar",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/cancelar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/reabrir",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/reabrir",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/reprogramar",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/reprogramar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fechaHoraInicio\": \"2027-04-12T09:00:00-06:00\"\n}"
+        }
+      }
+    },
+    {
+      "name": "PUT /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/resultado",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/resultado",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"marcadorLocal\": 1,\n  \"marcadorVisitante\": 0\n}"
+        }
+      }
+    },
+    {
+      "name": "PUT /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/anotaciones",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/partidos/{{partidoId}}/anotaciones",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"gol-demo\",\n  \"jugadorId\": \"{{jugadorId}}\",\n  \"inscripcionId\": \"{{inscripcionId}}\",\n  \"cantidad\": 1,\n  \"tipoAnotacion\": \"GOL\"\n}"
+        }
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/estadisticas/validar",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/estadisticas/validar",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST /admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/estadisticas/recalcular",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/divisiones/{{divisionId}}/estadisticas/recalcular",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST /admin/importaciones/equipos",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/importaciones/equipos",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"modo\": \"VALIDAR\",\n  \"claveLote\": \"lote-demo\",\n  \"registros\": [\n    {\n      \"codigoEquipo\": \"equipo-demo\",\n      \"nombre\": \"Demo\"\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "POST /admin/torneos/{{torneoId}}/importaciones/divisiones",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/importaciones/divisiones",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"modo\": \"VALIDAR\",\n  \"claveLote\": \"lote-demo\",\n  \"registros\": [\n    {\n      \"codigoDivision\": \"{{divisionId}}\",\n      \"nombre\": \"Demo\",\n      \"deporteId\": \"FUTBOL\"\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/importaciones/{{importacionId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/importaciones/{{importacionId}}",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET /admin/torneos/{{torneoId}}/importaciones/{{importacionId}}/errores",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/torneos/{{torneoId}}/importaciones/{{importacionId}}/errores",
+        "header": [
+          {
+            "key": "X-Trace-Id",
+            "value": "{{$guid}}"
+          }
+        ]
+      }
+    }
+  ]
+}
