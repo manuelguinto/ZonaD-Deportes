@@ -15,7 +15,7 @@ export function Fixtures({list,zone,teamFor,open,category,previousDay}:{category
     <span className="home">{label(home)}<Crest id={home}/></span>
     <span className="versus">{finished(m)?<strong>{m.marcadorLocal} – {m.marcadorVisitante}</strong>:pending(m)?date(m.fechaHoraInicio,zone,'time'):status(m)}</span>
     <span className="away"><Crest id={away}/>{label(away)}</span>
-    {(category||m.sedeId)&&<small className="place">{[category,m.sedeId&&label(m.sedeId)].filter(Boolean).join(' · ')}{m.grupoId&&' · Grupo '+m.grupoId}</small>}
+    {(category||m.sedeId)&&<small className="place">{[category,m.nombreSede||(m.sedeId&&label(m.sedeId))].filter(Boolean).join(' · ')}{m.grupoId&&' · Grupo '+m.grupoId}</small>}
     <ChevronRight className="chev" size={17}/>
    </button>
   </div>

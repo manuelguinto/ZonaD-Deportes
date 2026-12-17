@@ -232,7 +232,7 @@ function Portal(){
       {scorers.loading?'Cargando anotadores…':scorers.error?'No se pudieron consultar los anotadores.':'Sin anotadores registrados.'}
      </p>}
      <p className="capitalize">{date(match.fechaHoraInicio,zone)} · {date(match.fechaHoraInicio,zone,'time')}</p>
-     <p><MapPin size={16}/>{label(match.sedeId)}</p></div>}
+     <p><MapPin size={16}/>{match.nombreSede||label(match.sedeId)}</p></div>}
     {overlay==='equipo'&&<><div className="detail"><Crest id={team} size={66}/><h2>{label(team)}</h2>
      {table.filter(r=>r.equipoId===team).map(r=><p key={r.inscripcionId}>{r.posicion}º lugar · {r.puntosClasificacion} puntos · {r.partidosGanados} victorias</p>)}</div>
      {fixtures(games.filter(m=>[m.equipoLocalInscripcionId,m.equipoVisitanteInscripcionId].some(id=>teamFor(id)===team)))}</>}

@@ -30,6 +30,39 @@ public final class DomainRules {
         });
     }
 
+    static Map<String,Object> registerPlayer(FirestoreRepository repo,String tournament,String division,Map<String,Object> input) {
+        FirestoreRepository.requireId(tournament);
+        FirestoreRepository.requireId(division);
+        String name=text(input,"nombre").strip(), entry=ref(input,"inscripcionId");
+        int number=number(input,"dorsal");
+        if(name.length()>100 || number>999) throw invalid("nombre o dorsal");
+        String root="torneos/"+tournament, base=root+"/divisiones/"+division;
+        return repo.atomic(tx -> {
+            require(tx,root);
+            var category=require(tx,base);
+            var registration=require(tx,base+"/inscripciones/"+entry);
+            require(tx,"equipos/"+ref(registration,"equipoId"));
+            for(var member:tx.listAll(base+"/plantillas"))
+                if(active(member)&&entry.equals(member.get("inscripcionId"))&&member.get("dorsal") instanceof Number n&&n.intValue()==number)
+                    throw new BusinessException("DUPLICADO","Ese número ya está ocupado en el equipo.",HttpStatus.CONFLICT);
+            LocalDate birth=null;
+            if(category.get("edadMinima")!=null||category.get("edadMaxima")!=null){
+                try {
+                    birth=LocalDate.parse(text(input,"fechaNacimiento"));
+                    age(category,birth);
+                } catch(DateTimeParseException e){throw invalid("fecha de nacimiento");}
+            }
+            String player=UUID.randomUUID().toString();
+            var roster=new HashMap<String,Object>(Map.of("jugadorId",player,"inscripcionId",entry,"dorsal",number));
+            if(input.get("autorizadoPublicacionNombre") instanceof Boolean publish)
+                roster.put("autorizadoPublicacionNombre",publish);
+            tx.guardTournament(root);
+            tx.createAt("jugadores",player,Map.of("nombre",name));
+            if(birth!=null)tx.createAt(base+"/datos-privados",player,Map.of("fechaNacimiento",birth.toString()));
+            return tx.createAt(base+"/plantillas",player,roster);
+        });
+    }
+
     private static void guard(FirestoreRepository tx, String path) {
         if (path.startsWith("torneos/"))
             tx.guardTournament(path.substring(0, path.indexOf('/', 8)));
@@ -37,6 +70,20 @@ public final class DomainRules {
 
     static Map<String,Object> update(FirestoreRepository repo, String path, String id, Map<String,Object> changes) {
         return repo.atomic(tx -> updateInTransaction(tx, path, id, changes));
+    }
+
+    static Map<String,Object> changeVenue(FirestoreRepository repo,String path,String id,Map<String,Object> body) {
+        FirestoreRepository.requireId(id);
+        if(!Set.of("sedeId","version").containsAll(body.keySet())) throw invalid("campos de sede");
+        String venue=ref(body,"sedeId");
+        return repo.atomic(tx -> {
+            var match=tx.findById(path+"/"+id).orElseThrow(()->invalid("partido"));
+            if(!Set.of("PROGRAMADO","REPROGRAMADO","PENDIENTE").contains(text(match,"estadoPartido")))
+                throw invalid("partido programado");
+            require(tx,"sedes/"+venue);
+            guard(tx,path);
+            return tx.update(path+"/"+id,body);
+        });
     }
 
     private static Map<String,Object> updateInTransaction(FirestoreRepository repo, String path, String id, Map<String,Object> changes) {
@@ -73,7 +120,15 @@ public final class DomainRules {
         try {
             if (row.containsKey("codigo") && active(row)) unique(repo, path, id, "codigo", text(row, "codigo"));
             switch (collection) {
-                case "equipos", "deportes", "categorias", "sedes", "torneos", "grupos" -> {
+                case "sedes" -> {
+                    String venue=text(row,"nombre").strip();
+                    if(venue.length()>100) throw invalid("nombre de sede");
+                    if(active(row) && repo.listAll(path).stream().anyMatch(other -> active(other)
+                            && !id.equals(other.get("id")) && other.get("nombre") instanceof String name
+                            && venue.equalsIgnoreCase(name.strip())))
+                        throw new BusinessException("DUPLICADO","Ya existe una sede activa con ese nombre.",HttpStatus.CONFLICT);
+                }
+                case "equipos", "deportes", "categorias", "torneos", "grupos" -> {
                     if (!row.containsKey("codigo")) text(row, "nombre");
                 }
                 case "divisiones" -> {
@@ -150,12 +205,17 @@ public final class DomainRules {
         boolean planned = Set.of("PROGRAMADO", "REPROGRAMADO", "PENDIENTE").contains(state);
         boolean score = row.get("marcadorLocal") != null || row.get("marcadorVisitante") != null;
         if (planned && score) throw invalid("marcador de partido pendiente");
+        if (row.get("sedeId") != null) {
+            String venue=ref(row,"sedeId");
+            if (repo.findById("sedes/"+venue).filter(DomainRules::active).isEmpty()
+                    && repo.findById(base+"/partidos/"+id).filter(old -> venue.equals(old.get("sedeId"))).isEmpty())
+                throw invalid("sede inexistente o inactiva");
+        }
         if ("CANCELADO".equals(state) || !active(row)) return;
         var division = require(repo, base);
         String home = ref(row, LOCAL), away = ref(row, VISITA);
         if (home.equals(away)) throw invalid("equipos");
         for (String team : List.of(home, away)) require(repo, base + "/inscripciones/" + team);
-        if (row.get("sedeId") != null) require(repo, "sedes/" + ref(row, "sedeId"));
         if (row.get("fechaHoraInicio") != null || row.get("fechaHoraFin") != null || planned && !"PENDIENTE".equals(state))
             validateTime(row);
         if (confirmed || score) {

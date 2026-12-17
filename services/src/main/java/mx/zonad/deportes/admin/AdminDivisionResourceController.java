@@ -11,6 +11,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.HashMap;
+import java.util.HashSet;
+import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.UUID;
 
 @RestController
@@ -51,7 +54,23 @@ public class AdminDivisionResourceController {
             @PathVariable String divisionId, @PathVariable String collection,
             @RequestParam(defaultValue = "100") int limite, @RequestParam(required = false) String cursor, HttpServletRequest request) {
         if (!allowed(collection)) throw new BusinessException("RUTA_INVALIDA", "Colección no válida", HttpStatus.NOT_FOUND);
-        return ApiResponse.ok("Consulta realizada", repository.list(base(torneoId, divisionId, collection), cursor, null, limite), trace(request));
+        var rows = repository.list(base(torneoId, divisionId, collection), cursor, null, limite);
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN_TORNEO".equals(a.getAuthority())
+                        || ("inscripciones".equals(collection) && "ROLE_CAPTURISTA".equals(a.getAuthority())))
+                && ("inscripciones".equals(collection) || "plantillas".equals(collection))) {
+            boolean roster = "plantillas".equals(collection);
+            String field = roster ? "jugadorId" : "equipoId";
+            var ids = new HashSet<String>();
+            for (var row : rows) if (row.get(field) instanceof String id) ids.add(id);
+            var names = repository.catalogNames(roster ? "jugadores" : "equipos", ids);
+            rows = rows.stream().map(row -> {
+                Map<String,Object> copy = new HashMap<>(row);
+                if (row.get(field) instanceof String id && names.containsKey(id)) copy.put("nombre",names.get(id));
+                return copy;
+            }).toList();
+        }
+        return ApiResponse.ok("Consulta realizada", rows, trace(request));
     }
 
     @GetMapping("/{collection}/{id}")
@@ -68,6 +87,10 @@ public class AdminDivisionResourceController {
             @PathVariable String divisionId, @PathVariable String collection, @RequestBody Map<String, Object> body,
             HttpServletRequest request) {
         if (!allowed(collection)) throw new BusinessException("RUTA_INVALIDA", "Colección no válida", HttpStatus.NOT_FOUND);
+        if ("plantillas".equals(collection) && !body.containsKey("jugadorId") && body.containsKey("nombre")) {
+            var member = DomainRules.registerPlayer(repository, torneoId, divisionId, body);
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created("Jugador inscrito", member, trace(request)));
+        }
         String id = text(body.get("id"));
         if (id == null || id.isBlank()) id = UUID.randomUUID().toString();
         Map<String, Object> saved = save(torneoId, divisionId, collection, id, body, true);
@@ -89,6 +112,13 @@ public class AdminDivisionResourceController {
         if (!allowed(collection)) throw new BusinessException("RUTA_INVALIDA", "Colección no válida", HttpStatus.NOT_FOUND);
         return ApiResponse.ok("Registro dado de baja",
                 save(torneoId, divisionId, collection, id, Map.of("activo", false), false), trace(request));
+    }
+
+    @PatchMapping("/partidos/{partidoId}/sede")
+    public ApiResponse<Map<String,Object>> venue(@PathVariable String torneoId, @PathVariable String divisionId,
+            @PathVariable String partidoId, @RequestBody Map<String,Object> body, HttpServletRequest request) {
+        var saved = DomainRules.changeVenue(repository,base(torneoId,divisionId,"partidos"),partidoId,body);
+        return ApiResponse.ok("Sede actualizada",saved,trace(request));
     }
 
     @PutMapping("/partidos/{partidoId}/resultado")

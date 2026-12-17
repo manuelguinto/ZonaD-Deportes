@@ -43,6 +43,8 @@ final class TournamentAccess implements HandlerInterceptor {
             if ("torneos".equals(collection)) tournament = path.get("id");
         }
         if (hasRole(auth, "SUPER_ADMIN")) return true;
+        if ("sedes".equals(collection) && auth.getDetails() instanceof String assigned && !assigned.isBlank())
+            return hasRole(auth,"ADMIN_TORNEO") || hasRole(auth,"CAPTURISTA");
         if (tournament == null || !tournament.equals(auth.getDetails()) || "administradores".equals(collection))
             return false;
         if (hasRole(auth, "ADMIN_TORNEO")) return true;
@@ -53,7 +55,7 @@ final class TournamentAccess implements HandlerInterceptor {
         if (hasRole(auth, "CONSULTA_ADMIN")) return read;
         if (!hasRole(auth, "CAPTURISTA")) return false;
         return read || ("PUT".equals(method) && (route.equals(MATCH + "resultado") || route.equals(MATCH + "anotaciones")))
-                || ("PATCH".equals(method) && route.equals(MATCH + "finalizar"));
+                || ("PATCH".equals(method) && (route.equals(MATCH + "finalizar") || route.equals(MATCH + "sede")));
     }
 
     private static boolean hasRole(Authentication auth, String role) {

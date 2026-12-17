@@ -4,7 +4,7 @@ export type Tournament=Named & {fechaInicio?:string;fechaFin?:string;estadoTorne
 export type Division=Named & {deporteId:string;categoriaId:string;rama:string;criteriosDesempate?:string[]}
 export type Entry={id:string;equipoId:string;grupoId?:string}
 export type Match={
- id:string;estadoPartido:string;grupoId?:string;jornada:number;fechaHoraInicio?:string;sedeId?:string
+ id:string;estadoPartido:string;grupoId?:string;jornada:number;fechaHoraInicio?:string;sedeId?:string;nombreSede?:string
  equipoLocalInscripcionId:string;equipoVisitanteInscripcionId:string
  marcadorLocal?:number;marcadorVisitante?:number;resultadoConfirmado:boolean
 }

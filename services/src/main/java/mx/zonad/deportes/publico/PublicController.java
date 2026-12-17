@@ -195,12 +195,24 @@ public class PublicController {
     private ApiResponse<List<PublicView>> list(String path, String collection, int limit, HttpServletRequest request) {
         var rows = repository.list(path, null, null, limit).stream()
                 .filter(row -> visible(collection, row)).map(row -> PublicView.from(collection, row)).toList();
+        if ("partidos".equals(collection)) venueNames(rows);
         return ApiResponse.ok("Consulta realizada", rows, trace(request));
+    }
+
+    private void venueNames(List<PublicView> games) {
+        var ids = new HashSet<String>();
+        for (var game : games) if (game.fields().get("sedeId") instanceof String id && !id.isBlank() && !id.contains("/")) ids.add(id);
+        if (ids.isEmpty()) return;
+        var names = repository.catalogNames("sedes",ids);
+        for (var game : games) if (game.fields().get("sedeId") instanceof String id && names.containsKey(id))
+            game.fields().put("nombreSede",names.get(id));
     }
 
     private ApiResponse<PublicView> detail(String path, String collection, HttpServletRequest request) {
         var row = requireVisible(path, collection);
-        return ApiResponse.ok("Consulta realizada", PublicView.from(collection, row), trace(request));
+        var view = PublicView.from(collection,row);
+        if ("partidos".equals(collection)) venueNames(List.of(view));
+        return ApiResponse.ok("Consulta realizada", view, trace(request));
     }
 
     private Map<String, Object> requireVisible(String path, String collection) {

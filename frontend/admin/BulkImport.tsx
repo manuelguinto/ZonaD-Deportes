@@ -6,9 +6,9 @@ type Report={
   filas:number,cambios:number,correcciones:number,altas:number,categorias:number,bloques:number,
   errores:{fila:number,mensaje:string}[],revision:string,aplicado:boolean,muestra:string[][]
 }
-type Props={tour:string,token:string,global:boolean,onBusy:(busy:boolean)=>void}
+type Props={tour:string,token:string,onBusy:(busy:boolean)=>void}
 
-export function BulkImport({tour,token,global,onBusy}:Props){
+export function BulkImport({tour,token,onBusy}:Props){
   const [kind,setKind]=useState('resultados')
   const [enroll,setEnroll]=useState(false)
   const [file,setFile]=useState<File>()
@@ -63,7 +63,7 @@ export function BulkImport({tour,token,global,onBusy}:Props){
         <p>{schedule?'Una fila por partido. Para mover la fecha o la hora conserva la categoría, el local, el visitante y la jornada. Usa sedes registradas.':scores?'Una fila por partido con los dos marcadores finales.':'Una fila por jugador, partido y tipo de anotación. La cantidad sustituye el total anterior de ese tipo.'}</p>
         <label>Archivo CSV de {sheet}<input key={kind} type="file" accept=".csv,text/csv" onChange={e=>{reset();setFile(e.target.files?.[0])}}/></label>
         <p>Usa el CSV UTF-8 separado por comas que genera el XLSM. Puede incluir varios deportes y categorías del torneo. Máximo 10 MB y 10 000 filas.</p>
-        {scorers&&global&&<label className="guide-check"><input type="checkbox" checked={enroll} onChange={e=>{reset();setEnroll(e.target.checked)}}/>Crear jugadores faltantes e inscribirlos en su equipo</label>}
+        {scorers&&<label className="guide-check"><input type="checkbox" checked={enroll} onChange={e=>{reset();setEnroll(e.target.checked)}}/>Crear jugadores faltantes e inscribirlos en su equipo</label>}
         {scorers&&<p>{enroll?'Solo para categorías sin restricción de edad. Revisa las altas antes de confirmar.':'El nombre y el dorsal deben coincidir con la plantilla del equipo.'}</p>}
         <button className="zd-primary flex items-center justify-center gap-2" disabled={!file} onClick={()=>void upload(false)}><FileCheck2 size={17}/>Validar CSV</button>
       </fieldset>

@@ -2,7 +2,7 @@ import {BulkImport} from './BulkImport'
 import {Notices} from './Notices'
 import {local} from './Users'
 import {useEffect,useState,type FormEvent} from 'react'
-import {FileUp, Megaphone, CalendarDays, Trophy, UsersRound, Shirt, Medal, ListChecks} from 'lucide-react'
+import {MapPin, FileUp, Megaphone, CalendarDays, Trophy, UsersRound, Shirt, Medal, ListChecks} from 'lucide-react'
 import './guide.css'
 
 type Item={autorizadoPublicacionNombre?:boolean,rama?:string,zonaHoraria?:string,fechaHoraFin?:string,fechaInicio?:string,fechaFin?:string,id:string,nombre?:string,activo?:boolean,version?:number,deporteId?:string,categoriaId?:string,
@@ -11,14 +11,16 @@ type Item={autorizadoPublicacionNombre?:boolean,rama?:string,zonaHoraria?:string
   fechaHoraInicio?:string,estadoPartido?:string,marcadorLocal?:number,marcadorVisitante?:number,jornada?:number,
   tipoAnotacion?:string,cantidad?:number,partidoId?:string,codigo?:string,publicado?:boolean}
 type Session={token:string,role:string,tournament:string}
-const steps=['Torneos','Deporte y categorías','Equipos','Jugadores','Calendario','Resultados','Avisos','Carga masiva']
-const icons=[Trophy,Medal,UsersRound,Shirt,CalendarDays,ListChecks,Megaphone,FileUp]
+const steps=['Torneos','Deporte y categorías','Equipos','Jugadores','Calendario','Resultados','Avisos','Carga masiva','Sedes']
+const icons=[Trophy,Medal,UsersRound,Shirt,CalendarDays,ListChecks,Megaphone,FileUp,MapPin]
 const headings=['Nuevo torneo','Nueva categoría','Inscribir equipo','Registrar jugador','Programar partido','Resultado del partido']
 const defaults=[{id:'FUTBOL',nombre:'Fútbol'},{id:'BASQUETBOL',nombre:'Básquetbol'}]
 const showName=(member?:Item)=>member?.autorizadoPublicacionNombre??import.meta.env.DEV
 const encode=encodeURIComponent
 const label=(items:Item[],id?:string)=>items.find(i=>i.id===id)?.nombre
 const norm=(s:string)=>s.trim().toLocaleLowerCase('es-MX')
+const emptyFilters={text:'',club:'',day:'',round:''}
+const searchable=(value:string)=>norm(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 function localTime(iso:string,zone:string){
   const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,dateStyle:'short',timeStyle:'short',hourCycle:'h23'})
   return fmt.format(new Date(iso)).replace(' ','T')
@@ -58,6 +60,7 @@ export function Guide({session}:{session:Session}){
   const [tour,setTour]=useState(session.tournament)
   const [sport,setSport]=useState('FUTBOL')
   const [division,setDivision]=useState('')
+  const [filters,setFilters]=useState(emptyFilters)
   const [team,setTeam]=useState('')
   const [home,setHome]=useState('')
   const [game,setGame]=useState('')
@@ -92,11 +95,16 @@ export function Guide({session}:{session:Session}){
         page=await api(path+(rows.length?'?cursor='+encode(rows.at(-1)!.id):''),'GET',undefined,signal)
         rows.push(...page)
       } while(page.length===100)
-      return rows.filter(x=>x.activo!==false||step===4&&path===root+'partidos')
+      return rows.filter(x=>x.activo!==false||path==='sedes'||step===4&&path===root+'partidos')
     }
     async function load(){
       const next:Record<string,Item[]>={}
       const paths:Record<string,string>={}
+      if(step===8){
+        const venues=await all('sedes')
+        if(!signal.aborted)setData({sedes:venues})
+        return
+      }
       if(global&&step>0&&step<6) paths.deportes='deportes'
       if(global) paths.torneos='torneos'
       else next.torneos=[await api('torneos/'+encode(tour),'GET',undefined,signal)]
@@ -112,7 +120,7 @@ export function Guide({session}:{session:Session}){
         }
         if(step>=4){
           paths.partidos=root+'partidos'
-          if(global) paths.sedes='sedes'
+          if(capture) paths.sedes='sedes'
         }
         if(step===5) paths.anotaciones=root+'anotaciones'
       }
@@ -126,6 +134,9 @@ export function Guide({session}:{session:Session}){
   const {torneos=[],divisiones=[],equipos=[],jugadores=[],inscripciones=[],plantillas=[],partidos=[],sedes=[],categorias=[],anotaciones=[]}=data
   const zone=torneos.find(t=>t.id===tour)?.zonaHoraria||'America/Mexico_City'
   const sports=defaults.map(d=>data.deportes?.find(x=>x.id===d.id)??d)
+  const venues=sedes.slice().sort((a,b)=>Number(a.activo===false)-Number(b.activo===false)||(a.nombre||'').localeCompare(b.nombre||'','es'))
+  const available=venues.filter(v=>v.activo!==false)
+  const former=venues.find(v=>v.id===edit?.sedeId&&v.activo===false)
   const divisions=divisiones.filter(d=>d.deporteId===sport)
   const category=divisions.find(d=>d.id===division)
   const teams=inscripciones.map((i,n)=>({...i,nombre:label(equipos,i.equipoId)||i.nombre||'Equipo '+(n+1)}))
@@ -142,7 +153,8 @@ export function Guide({session}:{session:Session}){
   const sides=teams.filter(t=>match&&[match.equipoLocalInscripcionId,match.equipoVisitanteInscripcionId].includes(t.id))
   const football=sport==='FUTBOL'
   const ageRequired=category?.edadMaxima!=null||category?.edadMinima!=null
-  function move(n:number){
+  function move(n:number,resetFilters=n!==step){
+    if(resetFilters)setFilters(emptyFilters)
     go(n);setEventId('');setSportEdit(false);setEdit(undefined);setTeam('');setHome('');setGame('');setAge('');setError('');setNotice('')
   }
   function begin(row:Item,isSport=false){
@@ -179,6 +191,19 @@ export function Guide({session}:{session:Session}){
     }
     const patch=(path:string,row:Item,changes:object)=>api(path+'/'+encode(row.id),'PATCH',{version:row.version,...changes})
     void run(async()=>{
+      if(step===8){
+        if(!name)throw Error('Escribe el nombre de la sede.')
+        if(available.some(v=>v.id!==edit?.id&&norm(v.nombre||'')===norm(name)))throw Error('Ya existe una sede con ese nombre.')
+        if(edit)await patch('sedes',edit,{nombre:name})
+        else await create('sedes',{nombre:name})
+        setEdit(undefined);setNotice(edit?'Sede actualizada.':'Sede registrada.')
+        return
+      }
+      if(edit&&step===4&&!manage){
+        await api(root+'partidos/'+encode(edit.id)+'/sede','PATCH',{sedeId:existing,version:edit.version})
+        move(step);setNotice('Sede del partido actualizada.')
+        return
+      }
       if(edit&&step<4){
         const others=[torneos,sportEdit?sports:divisions,equipos,jugadores][step]
         if(global||step!==3){
@@ -239,6 +264,14 @@ export function Guide({session}:{session:Session}){
           const years=Number(cut.slice(0,4))-Number(birth.slice(0,4))-Number(cut.slice(5)<birth.slice(5))
           if(years<(category?.edadMinima??0)||years>(category?.edadMaxima??Infinity))throw Error('La edad no corresponde a esta categoría.')
         }
+        if(!global){
+          if(!name)throw Error('Escribe el nombre del jugador.')
+          await create(root+'plantillas',{nombre:name,inscripcionId:team,dorsal,
+            ...(ageRequired?{fechaNacimiento:field('birth')}:{}),
+            ...(import.meta.env.DEV&&f.has('publishName')?{}:{autorizadoPublicacionNombre:f.has('publishName')})})
+          form.reset();setNotice('Jugador registrado.')
+          return
+        }
         const jugadorId=await catalog('jugadores',jugadores)
         if(ageRequired){
           const privatePath=root+'datos-privados'
@@ -250,7 +283,7 @@ export function Guide({session}:{session:Session}){
       }else if(step===4){
         const old=edit?.fechaHoraInicio
         const fechaHoraInicio=old&&localTime(old,zone)===field('start')?old:instant(field('start'),zone)
-        const sedeId=!global&&!sedes.length?edit?.sedeId:await catalog('sedes',sedes)
+        const sedeId=existing||await catalog('sedes',available)
         const details={equipoLocalInscripcionId:home,equipoVisitanteInscripcionId:field('away'),
           fechaHoraInicio,sedeId,jornada:Number(field('round')),activo:f.has('active')}
         if(edit){
@@ -286,24 +319,51 @@ export function Guide({session}:{session:Session}){
   }
   const missing=!tour?0:!category?1:teams.length<2?2:!games.length?4:6
   const required=step===3?teams.length===0:step===4?teams.length<2:step===5?!games.length:false
-  const blocked=step>0&&(!tour||step<6&&step>=2&&!category||required)
-  const showForm=step===5?capture:global||!!edit||step===4&&manage&&sedes.length>0
-  const list=[torneos,divisions,teams,people.filter(p=>!team||p.inscripcionId===team),games,games][step]
+  const blocked=step>0&&step!==8&&(!tour||step<6&&step>=2&&!category||required)
+  const showForm=step===5?capture:global||!!edit||step===3&&manage||step===4&&manage
+  const rows:Item[]=[torneos,divisions,teams,people,games,games,[],[],venues][step]
+  const term=searchable(filters.text)
+  const filtering=!!(term||filters.club||filters.day||filters.round)
+  const list=filtering?rows.filter(row=>{
+    if(filters.club&&row.inscripcionId!==filters.club)return false
+    if(term&&!searchable(row.nombre||'').includes(term))return false
+    if(filters.round&&String(row.jornada)!==filters.round)return false
+    if(filters.day&&(!row.fechaHoraInicio||localTime(row.fechaHoraInicio,zone).slice(0,10)!==filters.day))return false
+    return true
+  }):rows
+  const searchLabel=step===1?'Buscar categoría':step===3?'Buscar jugador':step===8?'Buscar sede':'Buscar equipo'
+  const rounds=step===4?[...new Set(games.flatMap(g=>g.jornada==null?[]:[g.jornada]))].sort((a,b)=>a-b):[]
+  const searchPanel=step!==0&&<div className="catalog-filters" role="search" aria-label={'Filtros de '+steps[step]}>
+    {step===3&&<label>Filtrar por equipo<select value={filters.club} onChange={e=>setFilters({...filters,club:e.target.value})}>
+      <option value="">Todos los equipos</option><Options items={teams}/></select></label>}
+    <label>{searchLabel}<input type="search" value={filters.text} onChange={e=>setFilters({...filters,text:e.target.value})}
+      placeholder={step===4||step===5?'Local o visitante':step===3?'Nombre o dorsal':'Escribe un nombre'}/></label>
+    {step===4&&<>
+      <label>Filtrar por fecha<input type="date" value={filters.day} onChange={e=>setFilters({...filters,day:e.target.value})}/></label>
+      <label>Filtrar por jornada<select value={filters.round} onChange={e=>setFilters({...filters,round:e.target.value})}>
+        <option value="">Todas las jornadas</option>{rounds.map(n=><option key={n} value={n}>Jornada {n}</option>)}
+      </select></label>
+    </>}
+    {filtering&&<button type="button" onClick={()=>setFilters(emptyFilters)}>Limpiar filtros</button>}
+  </div>
+  const count=filtering?list.length+' de '+rows.length:list.length
+  const noMatches=filtering&&!list.length&&<p role="status" className="mt-4">No hay coincidencias con estos filtros.</p>
   return <main className="guide max-w-7xl mx-auto p-4 md:p-7">
     <small>ADMINISTRACIÓN DEPORTIVA</small>
     <h1>{steps[step]}</h1>
-    <nav aria-label="Gestión deportiva">{steps.map((title,i)=>{
-      if(i>=6&&!manage)return null
+    <nav aria-label="Gestión deportiva">{[0,1,2,3,8,4,5,6,7].map(i=>{
+      const title=steps[i]
+      if(i===8?!capture:i>=6&&!manage)return null
       const Icon=icons[i]
       return <button key={title} disabled={busy} aria-current={i===step?'page':undefined} onClick={()=>move(i)}><Icon size={19}/>{title}</button>
     })}</nav>
-    {step>0&&<fieldset disabled={busy} className="guide-context">
-      <label>Torneo<select disabled={!global} value={tour} onChange={e=>{setTour(e.target.value);setDivision('');move(step)}}>
+    {step>0&&step!==8&&<fieldset disabled={busy} className="guide-context">
+      <label>Torneo<select disabled={!global} value={tour} onChange={e=>{setTour(e.target.value);setDivision('');move(step,true)}}>
         <option value="">Selecciona un torneo</option><Options items={torneos}/></select></label>
-      {step<6&&<label>Deporte<select value={sport} onChange={e=>{setSport(e.target.value);setDivision('');move(step)}}>
+      {step<6&&<label>Deporte<select value={sport} onChange={e=>{setSport(e.target.value);setDivision('');move(step,true)}}>
         <Options items={sports}/><option disabled>Voleibol · próximamente</option></select></label>}
       {global&&tour&&step===1&&<button type="button" onClick={()=>begin(sports.find(x=>x.id===sport)!,true)}>Editar deporte</button>}
-      {step>=2&&step<6&&<label>Categoría<select value={division} onChange={e=>{setDivision(e.target.value);move(step)}}>
+      {step>=2&&step<6&&<label>Categoría<select value={division} onChange={e=>{setDivision(e.target.value);move(step,true)}}>
         <option value="">Selecciona una categoría</option><Options items={divisions}/></select></label>}
     </fieldset>}
     {loading&&<p role="status">Cargando opciones…</p>}
@@ -312,17 +372,48 @@ export function Guide({session}:{session:Session}){
     {!loading&&blocked&&<section className="zd-card grid gap-3"><h2>{!tour?'Elige un torneo':!category?'Elige una categoría':step===5?'Programa un partido primero':step===4?'Necesitas dos equipos distintos':'Inscribe un equipo primero'}</h2>
       <p>{!tour?'Puedes seleccionar uno existente arriba o crear uno en Torneos.':!category?'Las categorías dependen del torneo y el deporte seleccionados.':'Al guardar, las listas se actualizan automáticamente.'}</p>
       <button onClick={()=>move(missing)}>Ir a {steps[missing]}</button></section>}
+    {!loading&&step===8&&capture&&<div className="guide-layout">
+      <section className="zd-card grid gap-4" id="guide-editor">
+        <h2>{edit?'Editar sede':'Nueva sede'}</h2>
+        <p>Las sedes se comparten entre torneos. La baja conserva los partidos registrados.</p>
+        <form key={edit?.id||'new'} onSubmit={submit}><fieldset disabled={busy} className="grid gap-4">
+          <label>Nombre de la sede<input required name="name" maxLength={100} defaultValue={edit?.nombre} placeholder="Ej. Campo 1 Cimientos"/></label>
+          <button className="zd-primary">{edit?'Guardar cambios':'Registrar sede'}</button>
+          {edit&&<button type="button" onClick={()=>move(8)}>Cancelar edición</button>}
+        </fieldset></form>
+      </section>
+      <section className="zd-card">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2>Sedes ({count})</h2>
+          <button disabled={busy} onClick={()=>move(4)}>Ir a Calendario →</button></div>
+        {searchPanel}{noMatches}
+        {!filtering&&!venues.length&&<p>Aún no hay sedes registradas.</p>}
+        {list.map(v=><article key={v.id}>
+          <div><strong>{v.nombre}</strong>{v.activo===false&&<p>Inactiva</p>}</div>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} onClick={()=>begin(v)}>Editar</button>
+            <button disabled={busy} onClick={()=>{
+              const activate=v.activo===false
+              if(!activate&&!confirm('¿Dar de baja '+v.nombre+' para todos los torneos? Los partidos existentes conservarán su sede.'))return
+              void run(async()=>{
+                await api('sedes/'+encode(v.id),'PATCH',{activo:activate,version:v.version})
+                setEdit(undefined);setNotice(activate?'Sede reactivada.':'Sede dada de baja.')
+              })
+            }}>{v.activo===false?'Reactivar':'Dar de baja'}</button>
+          </div>
+        </article>)}
+      </section>
+    </div>}
     {!loading&&!blocked&&manage&&step===6&&<Notices key={tour} name={label(torneos,tour)||'Torneo'}
       sports={divisiones.map(d=>d.deporteId)} published={!!torneos.find(t=>t.id===tour)?.publicado}
       tour={tour} token={session.token} api={api}/>}
-    {!loading&&!blocked&&manage&&step===7&&<BulkImport key={tour} tour={tour} token={session.token} global={global} onBusy={setSaving}/> }
+    {!loading&&!blocked&&manage&&step===7&&<BulkImport key={tour} tour={tour} token={session.token} onBusy={setSaving}/> }
     {!loading&&!blocked&&step<6&&<div className={'guide-layout '+(showForm?'':'guide-wide')}>
       {showForm&&<section id="guide-editor" className="zd-card grid gap-4">
-        <h2>{edit?'Editar '+(sportEdit?'deporte':['torneo','categoría','equipo','jugador','partido'][step]):headings[step]}</h2>
+        <h2>{step===4&&!manage?'Cambiar sede':edit?'Editar '+(sportEdit?'deporte':['torneo','categoría','equipo','jugador','partido'][step]):headings[step]}</h2>
         {edit&&(sportEdit||global&&(step===2||step===3))&&<p>El cambio de nombre se reflejará en todos los torneos que usan este registro.</p>}
         {step===1&&!sportEdit&&<p>Al guardar, la categoría quedará asociada al deporte y al torneo seleccionados.</p>}
         {step===5&&<label>Partido<select value={game} onChange={e=>{setGame(e.target.value);selectEvent()}}>
-          <option value="">Elige un partido</option>{games.filter(g=>g.estadoPartido!=='CANCELADO').map(g=><option key={g.id} value={g.id}>{g.nombre} · {date(g,zone)}</option>)}</select></label>}
+          <option value="">Elige un partido</option>{games.filter(g=>g.estadoPartido!=='CANCELADO'&&(!term||searchable(g.nombre).includes(term)||g.id===game)).map(g=><option key={g.id} value={g.id}>{g.nombre} · {date(g,zone)}</option>)}</select></label>}
         {(step!==5||match)&&<form key={edit?(sportEdit?'sport:':'edit:')+edit.id:'new:'+(game||division||sport)} onSubmit={submit}>
           <fieldset className="grid gap-4" disabled={busy}>
             {step===0&&<label>Nombre del torneo<input required name="name" placeholder="Ej. Cimientos 2026" defaultValue={edit?.nombre} maxLength={100}/></label>}
@@ -341,17 +432,24 @@ export function Guide({session}:{session:Session}){
             {step===2&&!edit&&<Catalog title="Equipo" items={equipos.filter(e=>!teams.some(t=>t.equipoId===e.id))}/>}
             {step===3&&<>
               <label>Equipo<select disabled={!!edit} required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Selecciona un equipo</option><Options items={teams}/></select></label>
-              {!edit&&<Catalog title="Jugador" items={jugadores.filter(j=>!people.some(p=>p.jugadorId===j.id))}/>}
+              {!edit&&!global&&<label>Nombre del jugador<input name="name" required maxLength={100}/></label>}
+              {!edit&&global&&<Catalog title="Jugador" items={jugadores.filter(j=>!people.some(p=>p.jugadorId===j.id))}/>}
               <label>Número de camiseta<input required name="number" defaultValue={edit?.dorsal} type="number" min="0" max="999"/></label>
               <label className="guide-check"><input type="checkbox" name="publishName" defaultChecked={showName(edit)}/> {import.meta.env.DEV?'Mostrar el nombre en las estadísticas locales':'Tengo autorización para publicar el nombre en los líderes de esta categoría'}</label>
               {!edit&&ageRequired&&<label>Fecha de nacimiento · privada<input name="birth" type="date" required max={category?.fechaCorteEdad}/></label>}
             </>}
-            {step===4&&<>
+            {step===4&&!manage&&edit&&<>
+              <strong>{edit.nombre}</strong><p>{date(edit,zone)} · {label(sedes,edit.sedeId)||'Sede por confirmar'}</p>
+              <Catalog title="Sede" items={available} allowNew={false} initial={former?'':edit.sedeId}/>
+              {!available.length&&<button type="button" onClick={()=>move(8)}>Registrar sede</button>}
+            </>}
+            {step===4&&manage&&<>
               <label>Equipo local<select required value={home} onChange={e=>setHome(e.target.value)}><option value="">Selecciona el local</option><Options items={teams}/></select></label>
               <label>Equipo visitante<select key={home} defaultValue={edit?.equipoVisitanteInscripcionId===home?"":edit?.equipoVisitanteInscripcionId} name="away" required><option value="">Selecciona el visitante</option><Options items={teams.filter(t=>t.id!==home)}/></select></label>
               <label>Fecha y hora del torneo ({zone})<input defaultValue={edit?.fechaHoraInicio?localTime(edit.fechaHoraInicio,zone):""} type="datetime-local" name="start" required/></label>
               <label>Jornada<input type="number" min="1" name="round" defaultValue={edit?.jornada??1} required/></label>
-              {global||sedes.length?<Catalog title="Sede" items={edit?.sedeId&&!sedes.some(s=>s.id===edit.sedeId)?[...sedes,{id:edit.sedeId,nombre:'Sede actual'}]:sedes} initial={edit?.sedeId} allowNew={global}/>:<p>Se conservará la sede actual.</p>}
+              <Catalog title="Sede" items={former?[{...former,nombre:former.nombre+' (inactiva, conservar)'},...available]:available}
+                initial={edit?.sedeId||''} allowNew={!available.length&&!former}/>
               <label className="guide-check"><input type="checkbox" name="active" defaultChecked={edit?.activo!==false}/> Partido activo</label>
             </>}
             {step===5&&match&&<div className="grid grid-cols-2 gap-3">
@@ -404,10 +502,11 @@ export function Guide({session}:{session:Session}){
       </section>}
       <section className="zd-card">
         <div className="flex flex-wrap justify-between gap-2 items-center">
-          <h2>{['Torneos disponibles','Categorías del deporte','Equipos inscritos','Plantilla','Partidos','Marcadores'][step]} ({list.length})</h2>
+          <h2>{['Torneos disponibles','Categorías del deporte','Equipos inscritos','Plantilla','Partidos','Marcadores'][step]} ({count})</h2>
           {step>0&&step<5&&<button disabled={busy} onClick={()=>move(step+1)}>Ir a {steps[step+1]} →</button>}
         </div>
-        {!list.length&&<p className="mt-4">Todavía no hay registros para esta selección.</p>}
+        {searchPanel}{noMatches}
+        {!filtering&&!list.length&&<p className="mt-4">Todavía no hay registros para esta selección.</p>}
         {list.map(row=><article key={row.id}>
           <div><strong>{row.nombre}</strong>
             {step===0&&<p>{row.publicado?'Publicado':'Borrador'}</p>}
@@ -432,7 +531,9 @@ export function Guide({session}:{session:Session}){
               ||step===4&&['PROGRAMADO','REPROGRAMADO','PENDIENTE'].includes(row.estadoPartido||''))&&
               <button disabled={busy} onClick={()=>begin(row)}>Editar</button>}
             {step===1&&<button onClick={()=>{setDivision(row.id);move(2)}}>Ver equipos</button>}
-            {step===2&&<button onClick={()=>{move(3);setTeam(row.id)}}>Ver jugadores</button>}
+            {step===2&&<button onClick={()=>{move(3);setTeam(row.id);setFilters({...emptyFilters,club:row.id})}}>Ver jugadores</button>}
+            {step===4&&capture&&!manage&&['PROGRAMADO','REPROGRAMADO','PENDIENTE'].includes(row.estadoPartido||'')&&
+              <button disabled={busy} onClick={()=>begin(row)}>Cambiar sede</button>}
             {step===4&&!edit&&manage&&row.estadoPartido==='PROGRAMADO'&&<button disabled={busy} onClick={()=>void run(async()=>{await api(root+'partidos/'+encode(row.id),'PATCH',{version:row.version,activo:row.activo===false});setNotice('Estado actualizado.')})}>{row.activo===false?'Activar':'Desactivar'}</button>}
             {step>=4&&<><strong>{row.activo===false?'Inactivo · ':''}{row.marcadorLocal!=null?row.marcadorLocal+' – '+row.marcadorVisitante:row.estadoPartido}</strong>
               {capture&&row.activo!==false&&row.estadoPartido!=='CANCELADO'&&<button onClick={()=>{move(5);setGame(row.id)}}>Resultado</button>}</>}

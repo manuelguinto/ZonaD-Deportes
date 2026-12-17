@@ -116,4 +116,47 @@ class TournamentAccessTest {
         api.perform(patch(finish).header("X-Test-Role", "CAPTURISTA").header("X-Test-Torneo", "A"))
                 .andExpect(status().isOk());
     }
+
+    @Test void sedesCompartidasYAsignacionRestringida() throws Exception {
+        var api=mvc("test");
+        String venue=ADMIN+"sedes", game=DIV+"/D/partidos/P";
+        for(String role:java.util.List.of("CONSULTA_ADMIN","PUBLICO"))
+            for(var op:java.util.List.of(post(venue),patch(venue+"/s"),delete(venue+"/s")))
+                api.perform(op.header("X-Test-Role",role).header("X-Test-Torneo","A")).andExpect(status().isForbidden());
+        api.perform(patch(game+"/sede").header("X-Test-Role","CAPTURISTA").header("X-Test-Torneo","B")).andExpect(status().isForbidden());
+        api.perform(patch(game).header("X-Test-Role","CAPTURISTA").header("X-Test-Torneo","A")).andExpect(status().isForbidden());
+        verifyNoInteractions(repo);
+        when(repo.findById("sedes/s")).thenReturn(Optional.of(Map.of("nombre","Campo")));
+        when(repo.findById("torneos/A/divisiones/D/partidos/P")).thenReturn(Optional.of(Map.of("estadoPartido","PROGRAMADO")));
+        for(String role:java.util.List.of("SUPER_ADMIN","ADMIN_TORNEO","CAPTURISTA")){
+            for(var op:java.util.List.of(get(venue),post(venue),patch(venue+"/s"),delete(venue+"/s")))
+                api.perform(op.header("X-Test-Role",role).header("X-Test-Torneo","A").contentType("application/json")
+                    .content("{\"nombre\":\"Campo Nuevo\"}")).andExpect(status().is2xxSuccessful());
+            api.perform(patch(game+"/sede").header("X-Test-Role",role).header("X-Test-Torneo","A")
+                .contentType("application/json").content("{\"sedeId\":\"s\"}")).andExpect(status().isOk());
+        }
+    }
+
+    @Test void altaJugadorSoloEnTorneoAsignado() throws Exception {
+        var api=mvc("test");
+        String path=DIV+"/d/plantillas";
+        String body="{\"nombre\":\"Demo\",\"dorsal\":9,\"inscripcionId\":\"i\",\"fechaNacimiento\":\"2016-01-01\"}";
+        for(String role:java.util.List.of("ADMIN_TORNEO","CAPTURISTA","CONSULTA_ADMIN"))
+            api.perform(post(path).header("X-Test-Role",role).header("X-Test-Torneo",role.equals("ADMIN_TORNEO")?"B":"A")
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        api.perform(post(ADMIN+"jugadores").header("X-Test-Role","ADMIN_TORNEO").header("X-Test-Torneo","A")
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        verifyNoInteractions(repo);
+        String base="torneos/A/divisiones/d";
+        when(repo.findById("torneos/A")).thenReturn(Optional.of(Map.of("activo",true)));
+        when(repo.findById(base)).thenReturn(Optional.of(Map.of("edadMaxima",11,"fechaCorteEdad","2026-12-01")));
+        when(repo.findById(base+"/inscripciones/i")).thenReturn(Optional.of(Map.of("equipoId","e")));
+        when(repo.findById("equipos/e")).thenReturn(Optional.of(Map.of("activo",true)));
+        api.perform(post(path).header("X-Test-Role","ADMIN_TORNEO").header("X-Test-Torneo","A")
+                .contentType("application/json").content(body)).andExpect(status().isCreated());
+        var id=org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(repo).createAt(org.mockito.Mockito.eq("jugadores"),id.capture(),org.mockito.Mockito.eq(Map.of("nombre","Demo")));
+        org.mockito.Mockito.verify(repo).createAt(base+"/plantillas",id.getValue(),Map.of("jugadorId",id.getValue(),"inscripcionId","i","dorsal",9));
+        org.mockito.Mockito.verify(repo).createAt(base+"/datos-privados",id.getValue(),Map.of("fechaNacimiento","2016-01-01"));
+    }
 }

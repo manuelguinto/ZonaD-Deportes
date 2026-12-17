@@ -219,7 +219,7 @@ public class FirestoreRepository {
     }
 
     public Map<String,String> catalogNames(String collection, Set<String> ids) {
-        if (!Set.of("equipos","jugadores").contains(collection)) throw new IllegalArgumentException();
+        if (!Set.of("equipos","jugadores","sedes").contains(collection)) throw new IllegalArgumentException();
         var names = new HashMap<String,String>();
         if (ids.isEmpty()) return names;
         var refs = ids.stream().map(id -> {
@@ -228,7 +228,7 @@ public class FirestoreRepository {
         }).toArray(DocumentReference[]::new);
         try {
             for (var doc : firestore.getAll(refs,FieldMask.of("activo","nombre")).get())
-                if (doc.exists() && !Boolean.FALSE.equals(doc.get("activo")) && doc.get("nombre") instanceof String name)
+                if (doc.exists() && ("sedes".equals(collection) || !Boolean.FALSE.equals(doc.get("activo"))) && doc.get("nombre") instanceof String name)
                     names.put(doc.getId(), name);
             return names;
         } catch (InterruptedException | ExecutionException e) {

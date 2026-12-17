@@ -38,8 +38,9 @@ public class SportsCsvController {
               Authentication auth,HttpServletRequest request) throws IOException {
         FirestoreRepository.requireId(torneoId);
         if(!Set.of("resultados","anotadores","programacion").contains(tipo))throw invalid("Elige Resultados, Anotadores o Programación.");
-        if(altas && auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_SUPER_ADMIN")))
-            throw new BusinessException("ACCESO_DENEGADO","Solo el administrador general puede registrar jugadores.",HttpStatus.FORBIDDEN);
+        if(altas && auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_SUPER_ADMIN") ||
+                a.getAuthority().equals("ROLE_ADMIN_TORNEO") && torneoId.equals(auth.getDetails())))
+            throw new BusinessException("ACCESO_DENEGADO","Se requiere permiso de administración del torneo.",HttpStatus.FORBIDDEN);
         boolean events=tipo.equals("anotadores");
         List<Row> rows=read(request.getInputStream(),tipo);
         boolean apply=!revision.isBlank();

@@ -37,7 +37,8 @@ class RestAuditTest {
         Set<String> routes = mappings.keySet().stream().flatMap(mapping -> mapping.getPatternValues().stream()
                 .flatMap(pattern -> mapping.getMethodsCondition().getMethods().stream()
                         .map(method -> method + " " + pattern))).collect(Collectors.toSet());
-        assertEquals(48, routes.size());
+        assertEquals(49, routes.size());
+        assertTrue(routes.contains("PATCH /api/v1/admin/torneos/{torneoId}/divisiones/{divisionId}/partidos/{partidoId}/sede"));
         assertTrue(routes.contains("DELETE /api/v1/admin/torneos/{torneoId}/anuncios/{id}"));
         assertTrue(routes.contains("POST /api/v1/public/visitas"));
         assertEquals(11, routes.stream().filter(r -> r.startsWith("GET /api/v1/public/")).count());
