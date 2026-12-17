@@ -229,6 +229,25 @@ public class FirestoreRepository {
         }
     }
 
+    /** Los documentos existentes se leyeron al resolver el calendario dentro de esta transacción. */
+    public void saveSportsImport(String root, Map<String,Map<String,Object>> writes, Set<String> created) {
+        Objects.requireNonNull(transaction, "Se requiere transaccion");
+        String timestamp = Instant.now().toString();
+        writes.forEach((path, row) -> {
+            if (!(path.startsWith(root + "/divisiones/") || path.startsWith("jugadores/")))
+                throw new IllegalArgumentException("Destino CSV inválido");
+            var ref = firestore.document(prefix + path);
+            var copy = new HashMap<>(row);
+            copy.put("version", ((Number)row.getOrDefault("version", 0)).longValue()+1);
+            copy.put("fechaActualizacion", timestamp);
+            copy.putIfAbsent("activo", true);
+            if (created.contains(path)) {
+                copy.put("fechaCreacion", timestamp);
+                transaction.create(ref,copy);
+            } else transaction.set(ref,copy);
+        });
+    }
+
     public void replaceStatistics(String base, Map<String,Map<String,Object>> writes) {
         Objects.requireNonNull(transaction, "Requiere lectura y escritura en una transaccion");
         List<DocumentReference> stale = new ArrayList<>();

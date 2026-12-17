@@ -31,7 +31,9 @@ public class SecurityConfig implements WebMvcConfigurer {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/public/**", "/actuator/health", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                .requestMatchers("/api/v1/admin/**").authenticated()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/v1/cuentas/login").permitAll()
+                .requestMatchers("/api/v1/cuentas/users","/api/v1/cuentas/save").hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/v1/admin/**","/api/v1/cuentas/logout").authenticated()
                 .anyRequest().denyAll())
             .addFilterBefore(firebaseFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

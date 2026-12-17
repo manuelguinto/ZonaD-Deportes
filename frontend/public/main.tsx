@@ -1,3 +1,4 @@
+﻿import {Visits} from './Visits'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Star,Trophy,MapPin,Users,Shield,ArrowRight,X,RefreshCw,Search,Check,Clock3} from 'lucide-react'
@@ -6,6 +7,7 @@ import '@fontsource/barlow-condensed/700-italic.css'
 import '@fontsource/barlow-condensed/700.css'
 import '../shared.css'
 import './portal.css'
+import {rankStandings} from './standings'
 import Arena from './Arena'
 import Crest,{TeamSport} from './Crest'
 import News from './News'
@@ -50,13 +52,12 @@ function Portal(){
  const groups=useRows<Named>(base&&base+'grupos',version)
  const leaders=useRows<Leader>(base&&base+'lideres',version)
  const basket=d?.deporteId==='BASQUETBOL'
- const sport=sports.rows.find(s=>s.id===d?.deporteId)?.nombre||titles[d?.deporteId]||label(d?.deporteId)
  const category=categories.rows.find(c=>c.id===d?.categoriaId)?.nombre||label(d?.categoriaId)
  const zone=t?.zonaHoraria
  const groupOptions=all?[...new Set(daily.rows.flatMap(r=>r.matches.map(m=>m.grupoId)).filter((id):id is string=>!!id))].sort().map(id=>({id,nombre:'Grupo '+id})):groups.rows
  const teamFor=(id:string)=>(detail?.entries??entries.rows).find(e=>e.id===id)?.equipoId||id
  const games=(detail?.matches??matches.rows).filter(m=>!group||m.grupoId===group).sort((a,b)=>(a.fechaHoraInicio||'~').localeCompare(b.fechaHoraInicio||'~'))
- const table=positions.rows.filter(r=>!group||r.grupoId===group).sort((a,b)=>a.posicion-b.posicion)
+ const table=rankStandings(positions.rows,group,basket,d?.criteriosDesempate)
  const players=leaders.rows.filter(p=>!group||entries.rows.some(e=>e.id===p.inscripcionId&&e.grupoId===group)).sort((a,b)=>a.posicionRanking-b.posicionRanking)
  const upcoming=games.filter(pending)
  const latest=games.filter(finished).reverse()
@@ -96,15 +97,18 @@ function Portal(){
  return <TeamSport.Provider value={{basket,municipal}}>
   <header><div className="wrap top flex items-center">
    <a className="brand" href="/"><img src="/Logo-ZonaD-Deportes.png" alt="ZonaD Deportes"/></a>
-   <label className="sportPicker">
-    <span aria-hidden="true">{basket?'🏀':'⚽'}</span><span>Deporte<strong>{sport}</strong></span><ChevronDown size={16}/>
-    <select aria-label="Deporte" disabled={!d} value={d?.deporteId||''} onChange={e=>{
-      const next=divisions.rows.find(v=>v.deporteId===e.target.value)
-      if(next){select(next.id);filter('');go(page)}
-    }}>
-     {sportsInTournament.map(id=><option key={id} value={id}>{id==='BASQUETBOL'?'🏀':'⚽'} {titles[id]||label(id)}</option>)}
-    </select>
-   </label>
+   <div className="sportButtons" role="group" aria-label="Deporte">
+    {sportsInTournament.map(id=>{
+     const active=d?.deporteId===id
+     return <button type="button" key={id} aria-pressed={active} onClick={()=>{
+      const next=divisions.rows.find(v=>v.deporteId===id)
+      if(next&&!active){select(next.id);filter('');go(page)}
+     }}>
+      <span aria-hidden="true">{id==='BASQUETBOL'?'🏀':'⚽'}</span>
+      {titles[id]||sports.rows.find(s=>s.id===id)?.nombre||label(id)}
+     </button>
+    })}
+   </div>
    <button className="minor" onClick={()=>go('Partidos')}><CalendarDays/>Calendario</button>
    <button className="minor" onClick={()=>popup('favoritos')}><Star/>Favoritos</button>
    <a className="admin" href="/admin/"><Shield/>Administración<ArrowUpRight size={15}/></a>
@@ -125,7 +129,7 @@ function Portal(){
      <button className="star" aria-label="Guardar torneo en favoritos" aria-pressed={fav.includes(t.id)} onClick={()=>toggle(t.id)}><Star fill={fav.includes(t.id)?'currentColor':'none'}/></button>
     </section>
     <nav aria-label="Secciones del torneo">{pages.map(p=><button key={p} aria-current={page===p?'page':undefined} onClick={()=>go(p)}>{p}</button>)}</nav>
-    {page==='Resumen'&&<News key={t.id} tournament={t.id} zone={zone} version={version}/>}
+    {page==='Resumen'&&<News sport={d?.deporteId} key={t.id} tournament={t.id} zone={zone} version={version}/>}
     {!d?<section className="panel feedback">{loading?'Cargando…':'Aún no hay divisiones publicadas.'}</section>:<>
     <div className="filters">
      <label><Users/><select aria-label="Categoría" value={all?'':d.id} onChange={e=>{
@@ -169,6 +173,7 @@ function Portal(){
     </>}
    </>}
   </main>
+  <Visits/>
   <dialog ref={modal} aria-label={overlayTitle} onClose={()=>popup('')} onClick={e=>{if(e.target===modal.current)popup('')}}>
    <div className="modalBody"><div className="heading"><h2>{overlayTitle}</h2><button aria-label="Cerrar" onClick={()=>popup('')}><X/></button></div>
     {(overlay==='torneos'||overlay==='favoritos')&&<>
@@ -192,3 +197,7 @@ function Portal(){
  </TeamSport.Provider>
 }
 createRoot(document.getElementById('root')!).render(<Portal/>)
+
+
+
+

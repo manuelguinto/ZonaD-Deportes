@@ -46,6 +46,7 @@ final class TournamentAccess implements HandlerInterceptor {
         if (tournament == null || !tournament.equals(auth.getDetails()) || "administradores".equals(collection))
             return false;
         if (hasRole(auth, "ADMIN_TORNEO")) return true;
+        if (route.startsWith("/api/v1/admin/torneos/{torneoId}/anuncios")) return false;
         if ("datos-privados".equals(collection) || "importaciones".equals(collection)
                 || path.containsKey("tipo") || path.containsKey("importacionId")) return false;
         boolean read = "GET".equals(method) || "HEAD".equals(method);

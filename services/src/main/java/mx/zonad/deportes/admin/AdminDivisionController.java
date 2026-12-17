@@ -10,30 +10,82 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin/torneos/{torneoId}")
 public class AdminDivisionController {
     private final FirestoreRepository repository;
+    private LocalNoticeImages images;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void localImages(LocalNoticeImages images) { this.images = images; }
+
     public AdminDivisionController(FirestoreRepository repository) { this.repository = repository; }
+
+    @GetMapping("/anuncios")
+    public ApiResponse<List<Anuncio>> anuncios(@PathVariable String torneoId, HttpServletRequest request) {
+        FirestoreRepository.requireId(torneoId);
+        String path = "torneos/" + torneoId;
+        active(repository, path);
+        var rows = repository.listAll(path + "/anuncios").stream()
+                .filter(row -> Boolean.TRUE.equals(row.get("activo"))).map(Anuncio::from)
+                .sorted(java.util.Comparator.comparing(Anuncio::fecha).reversed().thenComparing(Anuncio::id))
+                .toList();
+        return ApiResponse.ok("Consulta realizada", rows, trace(request));
+    }
+
+    @PutMapping("/anuncios/{id}")
+    public ApiResponse<Anuncio> editarAnuncio(@PathVariable String torneoId, @PathVariable String id,
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        FirestoreRepository.requireId(id);
+        return ApiResponse.ok("Anuncio actualizado", guardar(torneoId, id, body, request), trace(request));
+    }
 
     @PostMapping("/anuncios")
     public ResponseEntity<ApiResponse<Anuncio>> publicarAnuncio(@PathVariable String torneoId,
             @RequestBody Map<String, Object> body, HttpServletRequest request) {
-        FirestoreRepository.requireId(torneoId);
-        String titulo = campoAnuncio(body, "titulo", 120);
-        String mensaje = campoAnuncio(body, "mensaje", 2000);
-        String path = "torneos/" + torneoId;
-        String id = UUID.randomUUID().toString();
-        Anuncio anuncio = repository.atomic(tx -> {
-            tx.findById(path).filter(row -> Boolean.TRUE.equals(row.get("activo")))
-                    .orElseThrow(() -> new BusinessException("NO_ENCONTRADO", "Torneo no encontrado", HttpStatus.NOT_FOUND));
-            return Anuncio.from(tx.createAt(path + "/anuncios", id, Map.of("titulo", titulo,
-                    "mensaje", mensaje, "fechaPublicacion", java.time.Instant.now().toString())));
-        });
+        Anuncio anuncio = guardar(torneoId, null, body, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
                 "Anuncio guardado", anuncio, trace(request)));
+    }
+
+    static Map<String,Object> active(FirestoreRepository repo, String path) {
+        return repo.findById(path).filter(row -> Boolean.TRUE.equals(row.get("activo")))
+                .orElseThrow(() -> new BusinessException("NO_ENCONTRADO", "Recurso no encontrado", HttpStatus.NOT_FOUND));
+    }
+
+    private record Saved(Anuncio notice, String previous) {}
+
+    private Anuncio guardar(String torneoId, String existing, Map<String,Object> body, HttpServletRequest request) {
+        FirestoreRepository.requireId(torneoId);
+        String titulo = campoAnuncio(body, "titulo", 120);
+        String mensaje = NoticeSanitizer.sanitize(campoAnuncio(body, "mensaje", 24000), torneoId);
+        Set<String> ids = NoticeSanitizer.imageIds(mensaje, torneoId);
+        String path = "torneos/" + torneoId;
+        String id = existing == null ? UUID.randomUUID().toString() : existing;
+        // El adaptador local serializa guardado y retirada de archivos en una sola JVM.
+        synchronized (images == null ? new Object() : images) {
+            if (!ids.isEmpty()) {
+                if (images == null) throw new BusinessException("SOLICITUD_INVALIDA",
+                        "Almacenamiento de imágenes no disponible", HttpStatus.BAD_REQUEST);
+                images.requireFiles(request, torneoId, ids);
+            }
+            Saved saved = repository.atomic(tx -> {
+                active(tx, path);
+                if (existing == null)
+                    return new Saved(Anuncio.from(tx.createAt(path + "/anuncios", id, Map.of("titulo", titulo,
+                            "mensaje", mensaje, "fechaPublicacion", java.time.Instant.now().toString()))), null);
+                String doc = path + "/anuncios/" + id;
+                String previous = (String) active(tx, doc).get("mensaje");
+                return new Saved(Anuncio.from(tx.update(doc, Map.of("titulo", titulo, "mensaje", mensaje))), previous);
+            });
+            if (images != null && saved.previous() != null)
+                images.cleanup(torneoId, saved.previous(), ids);
+            return saved.notice();
+        }
     }
 
     private static String campoAnuncio(Map<String, Object> body, String key, int max) {

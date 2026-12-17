@@ -1,10 +1,10 @@
-﻿import {useEffect,useState} from 'react'
+import {useEffect,useState} from 'react'
 
 export async function local(action:string,token='',data:unknown={}) {
-  const res=await fetch('/__local/'+action,{method:'POST',redirect:'error',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)})
+  const res=await fetch((import.meta.env.DEV?'/__local/':'/api/v1/cuentas/')+action,{method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(data)})
   const body=await res.json()
-  if(!res.ok) throw new Error(body.message)
+  if(!res.ok) throw new Error(body.message||'No se pudo completar la operación.')
   return body
 }
 const roles:Record<string,string>={CONSULTA_ADMIN:'Solo consulta',CAPTURISTA:'Capturista',ADMIN_TORNEO:'Administrador de torneo',SUPER_ADMIN:'Administrador general'}
@@ -29,8 +29,8 @@ export function Users({token,user}:{token:string,user:string}){
     local('users',token).then(setDirectory).catch(e=>setError(e.message)).finally(()=>setBusy(false))
   },[token])
   return <main className="max-w-6xl mx-auto p-5 grid gap-5">
-    <div><small>ADMINISTRACIÓN LOCAL</small><h1>Usuarios</h1>
-      <p>Usa solo cuentas ficticias. Al cerrar los emuladores se pierden los cambios.</p></div>
+    <div><small>{import.meta.env.DEV?'ADMINISTRACIÓN LOCAL':'ADMINISTRACIÓN'}</small><h1>Usuarios</h1>
+      <p>{import.meta.env.DEV?'Usa solo cuentas ficticias. Al cerrar los emuladores se pierden los cambios.':'Las claves nuevas son temporales. Cada usuario deberá cambiarlas al entrar.'}</p></div>
     <div className="grid md:grid-cols-2 gap-5 items-start">
       <section className="zd-card grid gap-4">
         <div className="flex justify-between items-center"><h2>Cuentas ({directory.users.length})</h2>
@@ -59,7 +59,7 @@ export function Users({token,user}:{token:string,user:string}){
           <h2>{editing.user?'Editar usuario':'Nuevo usuario'}</h2>
           <label>Nombre completo<input required name="name" maxLength={80} defaultValue={editing.name}/></label>
           <label>Usuario<input required name="user" autoComplete="off" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,39}" placeholder="Ej. ana.lopez" readOnly={!!editing.user} defaultValue={editing.user}/></label>
-          <label>{editing.user?'Nueva clave (dejar vacía para conservar)':'Clave'}<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder="Mínimo 8 caracteres" required={!editing.user}/></label>
+          <label>{editing.user?'Nueva clave (dejar vacía para conservar)':'Clave'}<input name="password" type="password" autoComplete="new-password" minLength={import.meta.env.DEV?8:12} maxLength={128} placeholder={import.meta.env.DEV?'Mínimo 8 caracteres':'Mínimo 12 caracteres'} required={!editing.user}/></label>
           <label>Perfil<select name="role" value={role} onChange={e=>setRole(e.target.value)}>
             {Object.entries(roles).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
           {role==='SUPER_ADMIN'?<p>Puede gestionar todas las cuentas y torneos.</p>:

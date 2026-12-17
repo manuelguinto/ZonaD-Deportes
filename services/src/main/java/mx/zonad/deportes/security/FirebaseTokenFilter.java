@@ -24,10 +24,14 @@ import java.util.Map;
 public class FirebaseTokenFilter extends OncePerRequestFilter {
     private final boolean testHeaders;
     private final boolean isolated;
+    private final boolean accountsOnly;
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountService accounts;
 
     public FirebaseTokenFilter(Environment environment) {
         isolated = FirestoreConfig.isolated(environment);
-        testHeaders = environment.acceptsProfiles(Profiles.of("test & !local & !prod"))
+        accountsOnly = isolated || environment.getProperty("zonad.accounts.test", Boolean.class, false);
+        testHeaders = !accountsOnly && environment.acceptsProfiles(Profiles.of("test & !local & !prod"))
                 && environment.getProperty("zonad.security.emulator", Boolean.class, false)
                 && environment.getProperty("FIREBASE_AUTH_EMULATOR_HOST", "").isBlank();
     }
@@ -35,7 +39,7 @@ public class FirebaseTokenFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        return uri.startsWith("/api/v1/public/")
+        return uri.equals("/api/v1/cuentas/login") || uri.startsWith("/api/v1/public/")
                 || uri.startsWith("/actuator/")
                 || uri.startsWith("/swagger")
                 || uri.startsWith("/v3/api-docs");
@@ -53,6 +57,15 @@ public class FirebaseTokenFilter extends OncePerRequestFilter {
 
         if (header == null || !header.startsWith("Bearer ")) {
             AccessError.send(request, response, 401);
+            return;
+        }
+        if (accountsOnly) {
+            AccountService.Profile profile;
+            try { profile=accounts.resolve(header.substring(7)); }
+            catch (RuntimeException ex) { AccessError.send(request,response,401);return; }
+            if(profile==null){AccessError.send(request,response,401);return;}
+            authenticate(profile.user(),profile.role(),profile.tournament());
+            chain.doFilter(request,response);
             return;
         }
         try {

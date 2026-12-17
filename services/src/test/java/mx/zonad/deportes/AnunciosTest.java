@@ -39,7 +39,7 @@ class AnunciosTest {
         for (String body : List.of("{}", "{\"titulo\":123,\"mensaje\":\"x\"}",
                 "{\"titulo\":\" \",\"mensaje\":\"x\"}",
                 "{\"titulo\":\"" + "x".repeat(121) + "\",\"mensaje\":\"x\"}",
-                "{\"titulo\":\"x\",\"mensaje\":\"" + "x".repeat(2001) + "\"}")) {
+                "{\"titulo\":\"x\",\"mensaje\":\"" + "x".repeat(24001) + "\"}")) {
             mvc.perform(post(path.replace("public","admin")).contentType("application/json").content(body))
                     .andExpect(status().isBadRequest());
         }

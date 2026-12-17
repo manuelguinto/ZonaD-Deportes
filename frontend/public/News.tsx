@@ -1,10 +1,12 @@
+import {NoticeBody} from '../NoticeBody'
+import {visible} from '../notices'
 import {useEffect,useState} from 'react'
 import {Megaphone} from 'lucide-react'
 import {part} from './api'
 
 type Notice={id:string;titulo:string;mensaje:string;fechaPublicacion:string}
 
-export default function News({tournament,zone,version}:{tournament:string;zone?:string;version:number}){
+export default function News({tournament,zone,version,sport}:{sport?:string;tournament:string;zone?:string;version:number}){
  const [items,setItems]=useState<Notice[]>([])
  const [error,setError]=useState(false)
  const [limit,setLimit]=useState(3)
@@ -29,18 +31,19 @@ export default function News({tournament,zone,version}:{tournament:string;zone?:
   void load()
   return ()=>{controller.abort();clearTimeout(timer)}
  },[tournament,version])
+ const filtered=items.filter(item=>visible(item.titulo,sport))
  const options:Intl.DateTimeFormatOptions={dateStyle:'medium',timeStyle:'short'}
  let format:Intl.DateTimeFormat
  try {format=new Intl.DateTimeFormat('es-MX',{...options,timeZone:zone||'America/Mexico_City'})}
  catch {format=new Intl.DateTimeFormat('es-MX',options)}
- return <section className="panel news" aria-label="Noticias del torneo">
-  <div className="heading"><h2><Megaphone/>Noticias del torneo</h2></div>
+ return <section className="panel news" aria-label="Avisos del torneo">
+  <div className="heading"><h2><Megaphone/>Avisos del torneo</h2></div>
   {error&&<p role="status">No se pudieron actualizar los anuncios.</p>}
-  {!error&&!items.length&&<p>Aún no hay anuncios publicados.</p>}
-  {items.slice(0,limit).map(item=><article key={item.id}>
+  {!error&&!filtered.length&&<p>Aún no hay anuncios publicados.</p>}
+  {filtered.slice(0,limit).map(item=><article key={item.id}>
    <time dateTime={item.fechaPublicacion}>{format.format(new Date(item.fechaPublicacion))}</time>
-   <h3>{item.titulo}</h3><p>{item.mensaje}</p>
+   <h3>{item.titulo}</h3><NoticeBody message={item.mensaje} tour={tournament}/>
   </article>)}
-  {items.length>limit&&<button className="link" onClick={()=>setLimit(n=>n+5)}>Ver más anuncios</button>}
+  {filtered.length>limit&&<button className="link" onClick={()=>setLimit(n=>n+5)}>Ver más anuncios</button>}
  </section>
 }

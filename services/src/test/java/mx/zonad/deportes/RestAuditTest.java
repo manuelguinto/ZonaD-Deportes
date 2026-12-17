@@ -29,7 +29,7 @@ class RestAuditTest {
 
     @Test
     void rutasRegistradasEnMvc() {
-        var mvc = MockMvcBuilders.standaloneSetup(new PublicController(repo), new AdminCatalogController(repo),
+        var mvc = MockMvcBuilders.standaloneSetup(new PublicController(repo), new mx.zonad.deportes.publico.VisitsController(repo), new AdminCatalogController(repo),
                 new AdminDivisionController(repo), new AdminDivisionResourceController(repo), imports,
                 new EstadisticaController(mock(EstadisticaService.class))).build();
         var mappings = mvc.getDispatcherServlet().getWebApplicationContext()
@@ -37,10 +37,13 @@ class RestAuditTest {
         Set<String> routes = mappings.keySet().stream().flatMap(mapping -> mapping.getPatternValues().stream()
                 .flatMap(pattern -> mapping.getMethodsCondition().getMethods().stream()
                         .map(method -> method + " " + pattern))).collect(Collectors.toSet());
-        assertEquals(43, routes.size());
+        assertEquals(46, routes.size());
+        assertTrue(routes.contains("POST /api/v1/public/visitas"));
         assertEquals(10, routes.stream().filter(r -> r.startsWith("GET /api/v1/public/")).count());
         assertTrue(routes.contains("GET /api/v1/public/torneos/{torneoId}/anuncios"));
         assertTrue(routes.contains("POST /api/v1/admin/torneos/{torneoId}/anuncios"));
+        assertTrue(routes.contains("GET /api/v1/admin/torneos/{torneoId}/anuncios"));
+        assertTrue(routes.contains("PUT /api/v1/admin/torneos/{torneoId}/anuncios/{id}"));
         for (String prefix : List.of("", "/divisiones/{divisionId}")) {
             String path = " /api/v1/admin/torneos/{torneoId}" + prefix + "/{collection}/{id}";
             assertTrue(routes.contains("PUT" + path));

@@ -1,0 +1,20 @@
+﻿.guide nav,.guide nav button,.guide .guide-check {display:flex;align-items:center;gap:.55rem}
+.guide nav {margin:1rem 0;flex-wrap:wrap}
+.guide nav button {flex:1 1 auto;justify-content:center}
+.guide nav button[aria-current]{box-shadow:inset 0 -4px #42d4bb}
+.guide .guide-context {display:grid;gap:1rem;margin-bottom:1.2rem;padding:1rem;background:#e5effb;border-radius:1rem}
+.guide-layout {display:grid;gap:1.25rem;align-items:start}
+.guide-layout>.zd-card {min-width:0;padding:clamp(1rem,2vw,1.6rem)}
+.guide .guide-success {color:#125640;background:#dbf7ed;border-radius:.7rem;padding:.85rem;margin-bottom:1rem}
+.guide article {grid-template-columns:1fr;margin-top:.75rem}
+.guide article>div:last-child {justify-content:start}
+.guide article strong {font-size:1.05rem}
+.guide .zd-card h2 {font-size:1.24rem}
+@media(min-width:760px){
+ .guide .guide-context {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .guide-layout:not(.guide-wide) {grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
+@media(min-width:1080px){
+ .guide article {display:flex;justify-content:space-between}
+ .guide article>div:last-child {justify-content:end}
+}

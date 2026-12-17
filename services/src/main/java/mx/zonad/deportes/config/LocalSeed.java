@@ -38,7 +38,7 @@ public class LocalSeed implements CommandLineRunner {
         seed("deportes", "BASQUETBOL", Map.of(
                 "codigo","BASQUETBOL","nombre","Básquetbol","tipoEstadistica","PUNTOS",
                 "tiposAnotacion", List.of("TIRO_LIBRE","DOBLE","TRIPLE"),
-                "permiteEmpate",false,"activo",true));
+                "permiteEmpate",true,"activo",true));
         for (String codigo : List.of("HORMIGUITAS","PONY_MENOR","PONY_MAYOR","INFANTIL","JUVENIL","LIBRE","VETERANOS")) {
             seed("categorias", codigo, Map.of("codigo",codigo,"nombre",title(codigo),"activo",true));
         }

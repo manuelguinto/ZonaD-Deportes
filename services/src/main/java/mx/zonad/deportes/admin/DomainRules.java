@@ -159,7 +159,7 @@ public final class DomainRules {
         if (confirmed || score) {
             int a = number(row, "marcadorLocal"), b = number(row, "marcadorVisitante");
             var strategy = sport(repo, division);
-            if (confirmed && a == b && ("BASQUETBOL".equals(strategy.codigo()) || Boolean.FALSE.equals(division.get("permiteEmpate"))))
+            if (confirmed && a == b && !strategy.admiteEmpate(division))
                 throw invalid("empate");
             if (Boolean.TRUE.equals(row.get("detalleAnotacionesCompleto")))
                 reconcile(repo, base, id, row, strategy, null, null);

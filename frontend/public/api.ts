@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 export type Named={id:string;nombre:string}
 export type Tournament=Named & {fechaInicio?:string;fechaFin?:string;estadoTorneo:string;zonaHoraria?:string;municipio?:string}
-export type Division=Named & {deporteId:string;categoriaId:string;rama:string}
+export type Division=Named & {deporteId:string;categoriaId:string;rama:string;criteriosDesempate?:string[]}
 export type Entry={id:string;equipoId:string;grupoId?:string}
 export type Match={
  id:string;estadoPartido:string;grupoId?:string;jornada:number;fechaHoraInicio?:string;sedeId?:string

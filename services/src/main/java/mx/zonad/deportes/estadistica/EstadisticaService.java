@@ -74,8 +74,7 @@ public class EstadisticaService {
                 int a = entero(partido.get("marcadorLocal"));
                 int b = entero(partido.get("marcadorVisitante"));
                 boolean regular = tabla.regular(partido);
-                if (a == b && ("BASQUETBOL".equals(deporte.codigo())
-                        || regular && Boolean.FALSE.equals(division.get("permiteEmpate")))) continue;
+                if (a == b && regular && !deporte.admiteEmpate(division)) continue;
                 String clave = id(partido.getOrDefault("id", partido.get("codigoPartido")));
                 var detalle = ranking.procesar(anotaciones.getOrDefault(clave, List.of()), local, visita,
                         a, b, Boolean.TRUE.equals(partido.get("detalleAnotacionesCompleto")));

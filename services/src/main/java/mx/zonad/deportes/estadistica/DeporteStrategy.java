@@ -8,6 +8,11 @@ public interface DeporteStrategy {
     String codigo();
     int victoria();
     int empate();
+
+    default boolean admiteEmpate(Map<String, Object> division) {
+        // Las categorías de básquetbol anteriores se crearon con permiteEmpate=false.
+        return "BASQUETBOL".equals(codigo()) || !Boolean.FALSE.equals(division.get("permiteEmpate"));
+    }
     int derrota();
     String unidad();
     int valor(String tipo);
@@ -23,7 +28,7 @@ public interface DeporteStrategy {
                     || partido.get("marcadorLocal") == null || partido.get("marcadorVisitante") == null) continue;
             int a = entero(partido.get("marcadorLocal"));
             int b = entero(partido.get("marcadorVisitante"));
-            if (a != b || !"BASQUETBOL".equals(codigo())) acumular(fila, a, b, Map.of());
+            acumular(fila, a, b, Map.of());
         }
         return fila;
     }

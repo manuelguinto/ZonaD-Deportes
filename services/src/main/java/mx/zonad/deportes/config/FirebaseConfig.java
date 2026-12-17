@@ -13,10 +13,8 @@ import java.io.IOException;
 public class FirebaseConfig {
     @Bean(destroyMethod = "delete")
     FirebaseApp firebaseApp(FirestoreConfig.Target target) throws IOException {
-        if (!target.production() && target.auth() == null) return null;
-        GoogleCredentials credentials = target.production()
-                ? GoogleCredentials.getApplicationDefault()
-                : GoogleCredentials.create(new AccessToken("owner", null));
+        if (target.production() || target.auth() == null) return null;
+        GoogleCredentials credentials = GoogleCredentials.create(new AccessToken("owner", null));
         return FirebaseApp.initializeApp(FirebaseOptions.builder()
                 .setProjectId(target.project())
                 .setCredentials(credentials)

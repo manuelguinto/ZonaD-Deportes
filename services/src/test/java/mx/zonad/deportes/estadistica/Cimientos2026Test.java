@@ -125,6 +125,14 @@ class Cimientos2026Test {
         assertEquals(1, registro.docs.get(base + "/lideres/J2").get("posicionRanking"));
     }
 
+    @Test void basquetbolAdmiteEmpatesInclusoEnCategoriasAnteriores() {
+        iniciar("BASQUETBOL", 1, 1, 0, 0, 22, 24);
+        assertTrue(new BasquetbolStrategy().admiteEmpate(Map.of("permiteEmpate", false)));
+        var tabla = recalcular();
+        assertEquals(3, tabla.get("partidosJugados"));
+        assertEquals(2, tabla.get("partidosEmpatados"));
+    }
+
     @Test void basquetbolPuntosCanastasYCorreccion() {
         iniciar("BASQUETBOL", 20, 15, 12, 18, 22, 24);
         anotar("1", "J1", "TIRO_LIBRE", 4);

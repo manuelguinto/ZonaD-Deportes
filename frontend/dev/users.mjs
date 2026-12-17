@@ -21,14 +21,16 @@ async function call(url,body,method,owner=true) {
 const account=(action,data,owner=true)=>call(auth+action+'?key=demo',data,'POST',owner)
 const email=user=>user+'@usuarios.invalid'
 const decode=doc=>Object.fromEntries(Object.entries(doc.fields).map(([k,v])=>[k,v.stringValue ?? v.booleanValue]))
-async function list(collection){
+async function list(collection,project){
   const rows=[]
   let page=''
   do {
     const result=await call(db+collection+'?pageSize=100&pageToken='+encodeURIComponent(page))
     for(const doc of result.documents||[]) {
       const id=doc.name.split('/').pop()
-      const {name,role,tournament,active,nombre}=decode(doc)
+      const fields=decode(doc)
+      if(project){rows.push(project(fields,id));continue}
+      const {name,role,tournament,active,nombre}=fields
       rows.push(collection==='usuarios'?{user:id,name,role,tournament,active}:{id,name:nombre||id})
     }
     page=result.nextPageToken
@@ -73,7 +75,7 @@ async function login({user,password}){
   const claims=JSON.parse(Buffer.from(result.idToken.split('.')[1],'base64url'))
   if(claims.role!==role||claims.torneoId!==tournament) throw denied
   const token=randomUUID()
-  sessions.set(token,{user,role,jwt:result.idToken,expires:claims.exp*1000,version:doc.updateTime})
+  sessions.set(token,{user,role,tournament,jwt:result.idToken,expires:claims.exp*1000,version:doc.updateTime})
   return {token,role,tournament,user}
 }
 async function current(key){
@@ -83,6 +85,25 @@ async function current(key){
     throw new Failure(401,'Sesión caducada. Vuelve a entrar.')
   }
   return s
+}
+// Solo nombres de equipos y sedes vinculados a la división de la sesión.
+async function divisionLabels(actor,division){
+  const validId=id=>typeof id==='string'&&id.length>0&&!/[\\/]/.test(id)&&id!=='.'&&id!=='..'
+  if(!validId(actor.tournament)||!validId(division))throw new Failure(403,'División inválida.')
+  const path='torneos/'+encodeURIComponent(actor.tournament)+'/divisiones/'+encodeURIComponent(division)
+  const doc=await call(db+path)
+  if(!doc||decode(doc).activo===false)throw new Failure(404,'Categoría no disponible.')
+  async function labels(source,field,catalog){
+    const references=new Set(await list(path+'/'+source,row=>row.activo!==false&&row[field]))
+    const names=[]
+    for(const id of references){
+      if(!validId(id))continue
+      const item=await call(db+catalog+'/'+encodeURIComponent(id))
+      if(item)names.push({id,nombre:decode(item).nombre})
+    }
+    return names
+  }
+  return {equipos:await labels('inscripciones','equipoId','equipos'),sedes:await labels('partidos','sedeId','sedes')}
 }
 export function localUsers(vite){
   vite.middlewares.use(async(req,res,next)=>{
@@ -106,6 +127,7 @@ export function localUsers(vite){
       if(req.url==='/__local/login') return res.end(JSON.stringify(await login(data)))
       if(req.url==='/__local/logout'){sessions.delete(key);return res.end('{}')}
       const actor=await current(key)
+      if(req.url==='/__local/labels')return res.end(JSON.stringify(await divisionLabels(actor,data.division)))
       if(actor.role!=='SUPER_ADMIN') throw new Failure(403,'Acceso restringido.')
       if(req.url==='/__local/save') await save(data,actor.user)
       else if(req.url!=='/__local/users') throw new Failure(404,'Ruta desconocida.')
