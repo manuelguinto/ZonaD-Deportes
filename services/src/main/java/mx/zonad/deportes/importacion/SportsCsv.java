@@ -27,8 +27,15 @@ final class SportsCsv {
     }
 
     static List<Row> read(InputStream stream, boolean scores) {
-        var header = List.of((COMMON + (scores ? "marcadorLocal,marcadorVisitante"
-                : "equipo,dorsal,jugador,tipoAnotacion,cantidad")).split(","));
+        return read(stream,scores?"resultados":"anotadores");
+    }
+    static List<Row> read(InputStream stream,String type){
+        var header=List.of((COMMON+switch(type){
+            case "resultados" -> "marcadorLocal,marcadorVisitante";
+            case "anotadores" -> "equipo,dorsal,jugador,tipoAnotacion,cantidad";
+            case "programacion" -> "sede,jornada,activo";
+            default -> throw invalid("Tipo de carga desconocido.");
+        }).split(","));
         try {
             byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
             if (bytes.length > MAX_BYTES) throw invalid("El CSV supera 10 MB.");
@@ -38,7 +45,7 @@ final class SportsCsv {
             try (var parser = CSVParser.parse(csv, CSVFormat.DEFAULT)) {
                 var iterator = parser.iterator();
                 if (!iterator.hasNext() || !iterator.next().toList().equals(header))
-                    throw invalid("El encabezado no coincide. Exporta la hoja " + (scores ? "Resultados" : "Anotadores") + " del XLSM.");
+                    throw invalid("El encabezado no coincide. Exporta la hoja " + (type.equals("programacion")?"Programación":type) + " del XLSM.");
                 while (iterator.hasNext()) {
                     var record = iterator.next();
                     if (rows.size() >= 10_000) throw invalid("El máximo es de 10 000 filas.");

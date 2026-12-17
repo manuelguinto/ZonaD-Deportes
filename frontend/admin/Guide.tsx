@@ -5,7 +5,7 @@ import {useEffect,useState,type FormEvent} from 'react'
 import {FileUp, Megaphone, CalendarDays, Trophy, UsersRound, Shirt, Medal, ListChecks} from 'lucide-react'
 import './guide.css'
 
-type Item={id:string,nombre?:string,activo?:boolean,version?:number,deporteId?:string,categoriaId?:string,
+type Item={rama?:string,zonaHoraria?:string,fechaHoraFin?:string,fechaInicio?:string,fechaFin?:string,id:string,nombre?:string,activo?:boolean,version?:number,deporteId?:string,categoriaId?:string,
   edadMaxima?:number,edadMinima?:number,fechaCorteEdad?:string,equipoId?:string,jugadorId?:string,
   inscripcionId?:string,dorsal?:number,sedeId?:string,equipoLocalInscripcionId?:string,equipoVisitanteInscripcionId?:string,
   fechaHoraInicio?:string,estadoPartido?:string,marcadorLocal?:number,marcadorVisitante?:number,jornada?:number,
@@ -14,16 +14,35 @@ type Session={token:string,role:string,tournament:string}
 const steps=['Torneos','Deporte y categorías','Equipos','Jugadores','Calendario','Resultados','Avisos','Carga masiva']
 const icons=[Trophy,Medal,UsersRound,Shirt,CalendarDays,ListChecks,Megaphone,FileUp]
 const headings=['Nuevo torneo','Nueva categoría','Inscribir equipo','Registrar jugador','Programar partido','Resultado del partido']
-const sports=[{id:'FUTBOL',nombre:'Fútbol'},{id:'BASQUETBOL',nombre:'Básquetbol'}]
+const defaults=[{id:'FUTBOL',nombre:'Fútbol'},{id:'BASQUETBOL',nombre:'Básquetbol'}]
 const encode=encodeURIComponent
 const label=(items:Item[],id?:string)=>items.find(i=>i.id===id)?.nombre
 const norm=(s:string)=>s.trim().toLocaleLowerCase('es-MX')
-const date=(g:Item)=>g.fechaHoraInicio?new Date(g.fechaHoraInicio).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}):'Sin fecha'
+function localTime(iso:string,zone:string){
+  const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,dateStyle:'short',timeStyle:'short',hourCycle:'h23'})
+  return fmt.format(new Date(iso)).replace(' ','T')
+}
+function instant(value:string,zone:string){
+  const target=Date.parse(value+':00Z')
+  let ms=target
+  for(let i=0;i<3;i++){
+    const iso=new Date(ms).toISOString()
+    const shown=localTime(iso,zone)
+    if(shown===value){
+      const offset=(target-ms)/60000
+      const pad=(n:number)=>String(Math.abs(n)).padStart(2,'0')
+      return value+':00'+(offset<0?'-':'+')+pad(Math.trunc(offset/60))+':'+pad(offset%60)
+    }
+    ms+=target-Date.parse(shown+':00Z')
+  }
+  throw Error('Hora no válida para la zona del torneo.')
+}
+const date=(g:Item,zone:string)=>g.fechaHoraInicio?new Date(g.fechaHoraInicio).toLocaleString('es-MX',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}):'Sin fecha'
 function Options({items}:{items:Item[]}){
   return <>{items.map(x=><option key={x.id} value={x.id}>{x.nombre}</option>)}</>
 }
-function Catalog({title,items,allowNew=true}:{title:string,items:Item[],allowNew?:boolean}){
-  const [value,pick]=useState('')
+function Catalog({title,items,allowNew=true,initial=''}:{initial?:string,title:string,items:Item[],allowNew?:boolean}){
+  const [value,pick]=useState(initial)
   return <><label>{title}<select name="existing" value={value} onChange={e=>pick(e.target.value)} required={!allowNew}>
     <option value="">{allowNew?'Crear nuevo registro':'Selecciona una opción'}</option><Options items={items}/>
   </select></label>
@@ -42,6 +61,7 @@ export function Guide({session}:{session:Session}){
   const [home,setHome]=useState('')
   const [game,setGame]=useState('')
   const [edit,setEdit]=useState<Item>()
+  const [sportEdit,setSportEdit]=useState(false)
   const [age,setAge]=useState('')
   const [data,setData]=useState<Record<string,Item[]>>({})
   const [error,setError]=useState('')
@@ -75,6 +95,7 @@ export function Guide({session}:{session:Session}){
     async function load(){
       const next:Record<string,Item[]>={}
       const paths:Record<string,string>={}
+      if(global&&step>0&&step<6) paths.deportes='deportes'
       if(global) paths.torneos='torneos'
       else next.torneos=[await api('torneos/'+encode(tour),'GET',undefined,signal)]
       if(tour&&step!==7) paths.divisiones=base
@@ -101,19 +122,29 @@ export function Guide({session}:{session:Session}){
     return ()=>controller.abort()
   },[step,tour,division,revision,session.token])
   const {torneos=[],divisiones=[],equipos=[],jugadores=[],inscripciones=[],plantillas=[],partidos=[],sedes=[],categorias=[],anotaciones=[]}=data
+  const zone=torneos.find(t=>t.id===tour)?.zonaHoraria||'America/Mexico_City'
+  const sports=defaults.map(d=>data.deportes?.find(x=>x.id===d.id)??d)
   const divisions=divisiones.filter(d=>d.deporteId===sport)
   const category=divisions.find(d=>d.id===division)
   const teams=inscripciones.map((i,n)=>({...i,nombre:label(equipos,i.equipoId)||i.nombre||'Equipo '+(n+1)}))
   const people=plantillas.map(p=>({...p,nombre:[p.dorsal!=null?'N.º '+p.dorsal:'',label(jugadores,p.jugadorId)||p.nombre].filter(Boolean).join(' · ')||'Jugador sin número'}))
-  const games=partidos.slice().sort((a,b)=>(a.fechaHoraInicio||'').localeCompare(b.fechaHoraInicio||'')).map(g=>({...g,
+  const games=partidos.slice().sort((a,b)=>(a.fechaHoraInicio?Date.parse(a.fechaHoraInicio):Infinity)-(b.fechaHoraInicio?Date.parse(b.fechaHoraInicio):Infinity)).map(g=>({...g,
     nombre:(label(teams,g.equipoLocalInscripcionId)||'Local')+' vs. '+(label(teams,g.equipoVisitanteInscripcionId)||'Visitante')}))
   const match=games.find(g=>g.id===game)
   const sides=teams.filter(t=>match&&[match.equipoLocalInscripcionId,match.equipoVisitanteInscripcionId].includes(t.id))
   const football=sport==='FUTBOL'
   const ageRequired=category?.edadMaxima!=null||category?.edadMinima!=null
   function move(n:number){
-    go(n);setEdit(undefined);setTeam('');setHome('');setGame('');setAge('');setError('');setNotice('')
+    go(n);setSportEdit(false);setEdit(undefined);setTeam('');setHome('');setGame('');setAge('');setError('');setNotice('')
   }
+  function begin(row:Item,isSport=false){
+    setEdit(row);setSportEdit(isSport);setError('');setNotice('')
+    setAge(row.edadMaxima?.toString()??'')
+    setHome(row.equipoLocalInscripcionId??'')
+    if(step===3)setTeam(row.inscripcionId??'')
+    requestAnimationFrame(()=>document.getElementById('guide-editor')?.scrollIntoView({block:'center'}))
+  }
+  const record=step===2?equipos.find(x=>x.id===edit?.equipoId):step===3?jugadores.find(x=>x.id===edit?.jugadorId):edit
   function choose(id:string){
     setTour(id);setDivision('');move(1)
   }
@@ -138,16 +169,47 @@ export function Guide({session}:{session:Session}){
       if(items.some(r=>norm(r.nombre||'')===norm(name)))throw Error('Ese nombre ya existe. Selecciónalo en la lista.')
       return (await create(path,{nombre:name})).id
     }
+    const patch=(path:string,row:Item,changes:object)=>api(path+'/'+encode(row.id),'PATCH',{version:row.version,...changes})
     void run(async()=>{
-      if(step===0){
-        if(!name||torneos.some(t=>t.id!==edit?.id&&norm(t.nombre||'')===norm(name)))throw Error('Usa un nombre de torneo único.')
-        if(edit){
-          await api('torneos/'+encode(edit.id),'PATCH',{nombre:name,version:edit.version})
-          setEdit(undefined)
-        }else{
-          const t=await create('torneos',{nombre:name,zonaHoraria:'America/Mexico_City',estadoTorneo:'CONFIGURACION',publicado:false})
-          choose(t.id)
+      if(edit&&step<4){
+        const others=[torneos,sportEdit?sports:divisions,equipos,jugadores][step]
+        if(global||step!==3){
+          if(!name)throw Error('Escribe un nombre.')
+          if(step!==3&&others.some(x=>x.id!==record?.id&&norm(x.nombre||'')===norm(name)))throw Error('Ese nombre ya existe.')
         }
+        if(step===0){
+          const fechaInicio=field('from'),fechaFin=field('to')
+          if(fechaInicio&&fechaFin&&fechaInicio>fechaFin)throw Error('Revisa las fechas del torneo.')
+          await patch('torneos',edit,{nombre:name,...(fechaInicio||edit.fechaInicio?{fechaInicio:fechaInicio||null}:{}),
+            ...(fechaFin||edit.fechaFin?{fechaFin:fechaFin||null}:{})})
+        }else if(sportEdit){
+          if(data.deportes?.some(d=>d.id===sport))await patch('deportes',edit,{nombre:name})
+          else await create('deportes',{id:sport,codigo:sport,nombre:name})
+        }else if(step===1){
+          await patch(base,edit,{nombre:name,rama:field('rama'),edadMaxima:age?Number(age):null,fechaCorteEdad:field('cutoff')||null})
+        }else if(step===2&&record){
+          await patch('equipos',record,{nombre:name})
+        }else if(step===3){
+          const dorsal=Number(field('number'))
+          if(people.some(p=>p.id!==edit.id&&p.inscripcionId===team&&p.dorsal===dorsal))throw Error('Ese número ya está ocupado en este equipo.')
+          const changed=dorsal!==edit.dorsal
+          if(changed)await patch(root+'plantillas',edit,{dorsal})
+          if(global&&record&&name!==record.nombre){
+            try{await patch('jugadores',record,{nombre:name})}
+            catch(e){
+              if(!changed)throw e
+              move(step);reload(n=>n+1)
+              throw Error('Se guardó el número, pero falta corregir el nombre. '+(e as Error).message)
+            }
+          }
+        }
+        move(step);setNotice('Cambios guardados.')
+        return
+      }
+      if(step===0){
+        if(!name||torneos.some(t=>norm(t.nombre||'')===norm(name)))throw Error('Usa un nombre de torneo único.')
+        const t=await create('torneos',{nombre:name,zonaHoraria:'America/Mexico_City',estadoTorneo:'CONFIGURACION',publicado:false})
+        choose(t.id)
       }else if(step===1){
         const nombre=label(categorias,existing)||name
         if(divisions.some(d=>norm(d.nombre||'')===norm(nombre)))throw Error('Ya existe esa categoría en este deporte.')
@@ -176,10 +238,20 @@ export function Guide({session}:{session:Session}){
         }
         await create(root+'plantillas',{inscripcionId:team,jugadorId,dorsal})
       }else if(step===4){
-        const sedeId=await catalog('sedes',sedes)
-        await create(root+'partidos',{equipoLocalInscripcionId:home,equipoVisitanteInscripcionId:field('away'),
-          fechaHoraInicio:new Date(field('start')).toISOString(),sedeId,jornada:Number(field('round')),
-          fase:'REGULAR',estadoPartido:'PROGRAMADO',resultadoConfirmado:false,activo:f.has('active')})
+        const old=edit?.fechaHoraInicio
+        const fechaHoraInicio=old&&localTime(old,zone)===field('start')?old:instant(field('start'),zone)
+        const sedeId=!global&&!sedes.length?edit?.sedeId:await catalog('sedes',sedes)
+        const details={equipoLocalInscripcionId:home,equipoVisitanteInscripcionId:field('away'),
+          fechaHoraInicio,sedeId,jornada:Number(field('round')),activo:f.has('active')}
+        if(edit){
+          const end=edit.fechaHoraFin
+          const duration=end&&old?Date.parse(end)-Date.parse(old):0
+          await patch(root+'partidos',edit,{...details,...(duration?{fechaHoraFin:new Date(Date.parse(fechaHoraInicio)+duration).toISOString()}:{}),
+            ...(edit.estadoPartido==='PENDIENTE'?{estadoPartido:'PROGRAMADO'}:{})})
+          move(step);setNotice('Partido actualizado.')
+          return
+        }
+        await create(root+'partidos',{...details,fase:'REGULAR',estadoPartido:'PROGRAMADO',resultadoConfirmado:false})
         setHome('')
       }else{
         const path=root+'partidos/'+encode(game)
@@ -199,7 +271,7 @@ export function Guide({session}:{session:Session}){
   const missing=!tour?0:!category?1:teams.length<2?2:!games.length?4:6
   const required=step===3?teams.length===0:step===4?teams.length<2:step===5?!games.length:false
   const blocked=step>0&&(!tour||step<6&&step>=2&&!category||required)
-  const showForm=step===5?capture:global||step===0&&!!edit||step===4&&manage&&sedes.length>0
+  const showForm=step===5?capture:global||!!edit||step===4&&manage&&sedes.length>0
   const list=[torneos,divisions,teams,people.filter(p=>!team||p.inscripcionId===team),games,games][step]
   return <main className="guide max-w-7xl mx-auto p-4 md:p-7">
     <small>ADMINISTRACIÓN DEPORTIVA</small>
@@ -214,6 +286,7 @@ export function Guide({session}:{session:Session}){
         <option value="">Selecciona un torneo</option><Options items={torneos}/></select></label>
       {step<6&&<label>Deporte<select value={sport} onChange={e=>{setSport(e.target.value);setDivision('');move(step)}}>
         <Options items={sports}/><option disabled>Voleibol · próximamente</option></select></label>}
+      {global&&tour&&step===1&&<button type="button" onClick={()=>begin(sports.find(x=>x.id===sport)!,true)}>Editar deporte</button>}
       {step>=2&&step<6&&<label>Categoría<select value={division} onChange={e=>{setDivision(e.target.value);move(step)}}>
         <option value="">Selecciona una categoría</option><Options items={divisions}/></select></label>}
     </fieldset>}
@@ -228,41 +301,48 @@ export function Guide({session}:{session:Session}){
       tour={tour} token={session.token} api={api}/>}
     {!loading&&!blocked&&manage&&step===7&&<BulkImport key={tour} tour={tour} token={session.token} global={global} onBusy={setSaving}/> }
     {!loading&&!blocked&&step<6&&<div className={'guide-layout '+(showForm?'':'guide-wide')}>
-      {showForm&&<section className="zd-card grid gap-4">
-        <h2>{edit?'Editar torneo':headings[step]}</h2>
-        {step===1&&<p>Al guardar, la categoría quedará asociada al deporte y al torneo seleccionados.</p>}
+      {showForm&&<section id="guide-editor" className="zd-card grid gap-4">
+        <h2>{edit?'Editar '+(sportEdit?'deporte':['torneo','categoría','equipo','jugador','partido'][step]):headings[step]}</h2>
+        {edit&&(sportEdit||global&&(step===2||step===3))&&<p>El cambio de nombre se reflejará en todos los torneos que usan este registro.</p>}
+        {step===1&&!sportEdit&&<p>Al guardar, la categoría quedará asociada al deporte y al torneo seleccionados.</p>}
         {step===5&&<label>Partido<select value={game} onChange={e=>{setGame(e.target.value);setTeam('');setError('');setNotice('')}}>
-          <option value="">Elige un partido</option>{games.filter(g=>g.estadoPartido!=='CANCELADO').map(g=><option key={g.id} value={g.id}>{g.nombre} · {date(g)}</option>)}</select></label>}
-        {(step!==5||match)&&<form key={edit?.id||game||division||sport} onSubmit={submit}>
+          <option value="">Elige un partido</option>{games.filter(g=>g.estadoPartido!=='CANCELADO').map(g=><option key={g.id} value={g.id}>{g.nombre} · {date(g,zone)}</option>)}</select></label>}
+        {(step!==5||match)&&<form key={edit?(sportEdit?'sport:':'edit:')+edit.id:'new:'+(game||division||sport)} onSubmit={submit}>
           <fieldset className="grid gap-4" disabled={busy}>
             {step===0&&<label>Nombre del torneo<input required name="name" placeholder="Ej. Cimientos 2026" defaultValue={edit?.nombre} maxLength={100}/></label>}
-            {step===1&&<>
-              <Catalog title="Categoría" items={categorias}/>
-              <label>Rama<select name="rama"><option value="MIXTA">Mixta</option><option value="FEMENIL">Femenil</option><option value="VARONIL">Varonil</option></select></label>
-              <label>Edad límite en años (opcional)<input type="number" min="0" max="120" value={age} onChange={e=>setAge(e.target.value)} placeholder="Sin límite"/></label>
-              {age&&<label>Fecha de corte para calcular la edad<input name="cutoff" type="date" required/></label>}
+            {step===0&&edit&&<>
+              <label>Fecha de inicio<input type="date" name="from" defaultValue={edit.fechaInicio}/></label>
+              <label>Fecha de fin<input type="date" name="to" defaultValue={edit.fechaFin}/></label>
             </>}
-            {step===2&&<Catalog title="Equipo" items={equipos.filter(e=>!teams.some(t=>t.equipoId===e.id))}/>}
+            {edit&&step>=1&&step<=3&&(global||step!==3)&&<label>Nombre
+              <input required name="name" maxLength={100} defaultValue={record?.nombre}/></label>}
+            {step===1&&!sportEdit&&<>
+              {!edit&&<Catalog title="Categoría" items={categorias}/>}
+              <label>Rama<select name="rama" defaultValue={edit?.rama}><option value="MIXTA">Mixta</option><option value="FEMENIL">Femenil</option><option value="VARONIL">Varonil</option></select></label>
+              <label>Edad límite en años (opcional)<input type="number" min="0" max="120" value={age} onChange={e=>setAge(e.target.value)} placeholder="Sin límite"/></label>
+              {(age||edit?.edadMinima!=null)&&<label>Fecha de corte para calcular la edad<input name="cutoff" defaultValue={edit?.fechaCorteEdad} type="date" required/></label>}
+            </>}
+            {step===2&&!edit&&<Catalog title="Equipo" items={equipos.filter(e=>!teams.some(t=>t.equipoId===e.id))}/>}
             {step===3&&<>
-              <label>Equipo<select required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Selecciona un equipo</option><Options items={teams}/></select></label>
-              <Catalog title="Jugador" items={jugadores.filter(j=>!people.some(p=>p.jugadorId===j.id))}/>
-              <label>Número de camiseta<input required name="number" type="number" min="0" max="999"/></label>
-              {ageRequired&&<label>Fecha de nacimiento · privada<input name="birth" type="date" required max={category?.fechaCorteEdad}/></label>}
+              <label>Equipo<select disabled={!!edit} required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Selecciona un equipo</option><Options items={teams}/></select></label>
+              {!edit&&<Catalog title="Jugador" items={jugadores.filter(j=>!people.some(p=>p.jugadorId===j.id))}/>}
+              <label>Número de camiseta<input required name="number" defaultValue={edit?.dorsal} type="number" min="0" max="999"/></label>
+              {!edit&&ageRequired&&<label>Fecha de nacimiento · privada<input name="birth" type="date" required max={category?.fechaCorteEdad}/></label>}
             </>}
             {step===4&&<>
               <label>Equipo local<select required value={home} onChange={e=>setHome(e.target.value)}><option value="">Selecciona el local</option><Options items={teams}/></select></label>
-              <label>Equipo visitante<select key={home} name="away" required><option value="">Selecciona el visitante</option><Options items={teams.filter(t=>t.id!==home)}/></select></label>
-              <label>Fecha y hora local<input type="datetime-local" name="start" required/></label>
-              <label>Jornada<input type="number" min="1" name="round" defaultValue="1" required/></label>
-              <Catalog title="Sede" items={sedes} allowNew={global}/>
-              <label className="guide-check"><input type="checkbox" name="active" defaultChecked/> Partido activo</label>
+              <label>Equipo visitante<select key={home} defaultValue={edit?.equipoVisitanteInscripcionId===home?"":edit?.equipoVisitanteInscripcionId} name="away" required><option value="">Selecciona el visitante</option><Options items={teams.filter(t=>t.id!==home)}/></select></label>
+              <label>Fecha y hora del torneo ({zone})<input defaultValue={edit?.fechaHoraInicio?localTime(edit.fechaHoraInicio,zone):""} type="datetime-local" name="start" required/></label>
+              <label>Jornada<input type="number" min="1" name="round" defaultValue={edit?.jornada??1} required/></label>
+              {global||sedes.length?<Catalog title="Sede" items={edit?.sedeId&&!sedes.some(s=>s.id===edit.sedeId)?[...sedes,{id:edit.sedeId,nombre:'Sede actual'}]:sedes} initial={edit?.sedeId} allowNew={global}/>:<p>Se conservará la sede actual.</p>}
+              <label className="guide-check"><input type="checkbox" name="active" defaultChecked={edit?.activo!==false}/> Partido activo</label>
             </>}
             {step===5&&match&&<div className="grid grid-cols-2 gap-3">
               <label>{label(teams,match.equipoLocalInscripcionId)}<input required name="local" type="number" min="0" defaultValue={match.marcadorLocal}/></label>
               <label>{label(teams,match.equipoVisitanteInscripcionId)}<input required name="visitor" type="number" min="0" defaultValue={match.marcadorVisitante}/></label>
             </div>}
             <button className="zd-primary">{saving?'Guardando…':step===5?'Guardar marcador final':edit?'Guardar cambios':headings[step].replace('Nuevo torneo','Crear torneo').replace('Nueva categoría','Guardar categoría')}</button>
-            {edit&&<button type="button" onClick={()=>setEdit(undefined)}>Cancelar edición</button>}
+            {edit&&<button type="button" onClick={()=>move(step)}>Cancelar edición</button>}
           </fieldset>
         </form>}
         {step===5&&match&&<>
@@ -291,12 +371,12 @@ export function Guide({session}:{session:Session}){
             {step===0&&<p>{row.publicado?'Publicado':'Borrador'}</p>}
             {step===1&&<p>{row.edadMaxima!=null?'Hasta '+row.edadMaxima+' años':'Sin edad máxima'}</p>}
             {step===3&&<p>{label(teams,row.inscripcionId)}</p>}
-            {step>=4&&<p>Jornada {row.jornada} · {date(row)} · {label(sedes,row.sedeId)||'Sede por confirmar'}</p>}
+            {step>=4&&<p>{row.jornada?'Jornada '+row.jornada:'Sin jornada'} · {date(row,zone)} · {label(sedes,row.sedeId)||'Sede por confirmar'}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {step===0&&<>
               <button className="zd-primary" disabled={busy} onClick={()=>choose(row.id)}>Abrir</button>
-              {manage&&<><button disabled={busy} onClick={()=>setEdit(row)}>Editar</button>
+              {manage&&<><button disabled={busy} onClick={()=>begin(row)}>Editar</button>
               {global&&<button disabled={busy} onClick={()=>{
                 if(confirm('¿Dar de baja el torneo '+row.nombre+'?'))void run(async()=>{
                   await api('torneos/'+encode(row.id),'DELETE')
@@ -305,9 +385,13 @@ export function Guide({session}:{session:Session}){
                 })
               }}>Dar de baja</button>}</>}
             </>}
+            {manage&&(step===1||step===2&&global&&equipos.some(x=>x.id===row.equipoId)
+              ||step===3&&(!global||jugadores.some(x=>x.id===row.jugadorId))
+              ||step===4&&['PROGRAMADO','REPROGRAMADO','PENDIENTE'].includes(row.estadoPartido||''))&&
+              <button disabled={busy} onClick={()=>begin(row)}>Editar</button>}
             {step===1&&<button onClick={()=>{setDivision(row.id);move(2)}}>Ver equipos</button>}
             {step===2&&<button onClick={()=>{move(3);setTeam(row.id)}}>Ver jugadores</button>}
-            {step===4&&manage&&row.estadoPartido==='PROGRAMADO'&&<button disabled={busy} onClick={()=>void run(async()=>{await api(root+'partidos/'+encode(row.id),'PATCH',{version:row.version,activo:row.activo===false});setNotice('Estado actualizado.')})}>{row.activo===false?'Activar':'Desactivar'}</button>}
+            {step===4&&!edit&&manage&&row.estadoPartido==='PROGRAMADO'&&<button disabled={busy} onClick={()=>void run(async()=>{await api(root+'partidos/'+encode(row.id),'PATCH',{version:row.version,activo:row.activo===false});setNotice('Estado actualizado.')})}>{row.activo===false?'Activar':'Desactivar'}</button>}
             {step>=4&&<><strong>{row.activo===false?'Inactivo · ':''}{row.marcadorLocal!=null?row.marcadorLocal+' – '+row.marcadorVisitante:row.estadoPartido}</strong>
               {capture&&row.activo!==false&&row.estadoPartido!=='CANCELADO'&&<button onClick={()=>{move(5);setGame(row.id)}}>Resultado</button>}</>}
           </div>

@@ -22,7 +22,10 @@ final class SportsPlan {
     private final DeporteStrategyFactory factory;
     private final String root, tournament;
     private final ZoneId zone;
-    private final boolean scores, enroll;
+    private final boolean scores, schedule, eventsFile, enroll;
+    private final Map<String,Map<String,Object>> venues=new HashMap<>();
+    private final Map<String,List<Map<String,Object>>> cache=new HashMap<>();
+    private List<Map<String,Object>> load(String path){return cache.computeIfAbsent(path,repo::listAll);}
     private final Map<String,Map<String,Object>> divisions=new HashMap<>(), clubs=new HashMap<>(), players=new HashMap<>();
     private final Map<String,Division> loaded=new HashMap<>();
     private final Set<String> seen=new HashSet<>();
@@ -32,26 +35,37 @@ final class SportsPlan {
     final Set<String> created=new HashSet<>();
     final Set<String> affected=new TreeSet<>();
     final List<Work> work=new ArrayList<>();
-    int additions, corrections;
+    int additions, corrections, newGames;
     record Work(Row row, String target, String version, String division, String game, int cost) {}
 
     SportsPlan(FirestoreRepository repo,DeporteStrategyFactory factory,String tournamentId,
                boolean scores,boolean enroll,List<Row> rows) {
+        this(repo,factory,tournamentId,scores?"resultados":"anotadores",enroll,rows);
+    }
+
+    SportsPlan(FirestoreRepository repo,DeporteStrategyFactory factory,String tournamentId,
+               String type,boolean enroll,List<Row> rows) {
         this.repo=repo;
         this.factory=factory;
-        this.scores=scores;
+        scores=type.equals("resultados");
+        schedule=type.equals("programacion");
+        eventsFile=type.equals("anotadores");
         this.enroll=enroll;
         root="torneos/"+tournamentId;
         var cup=repo.findById(root).filter(SportsPlan::active).orElseThrow(()->invalid("Torneo inexistente o inactivo."));
         tournament=norm(cup.get("nombre"));
         zone=ZoneId.of(cup.getOrDefault("zonaHoraria","America/Mexico_City").toString());
-        for(var d:repo.listAll(root+"/divisiones")) if(active(d))
+        for(var d:repo.listAll(root+"/divisiones")) if(active(d)){
             index(divisions,key(norm(d.get("deporteId")),norm(d.get("nombre"))),d);
+        }
+        if(schedule)for(var venue:repo.listAll("sedes")){
+            if(active(venue))index(venues,norm(venue.get("nombre")),venue);
+        }
         for(var team:repo.listAll("equipos")) if(active(team)) clubs.put(id(team),team);
-        if(!scores) for(var p:repo.listAll("jugadores")) if(active(p)) players.put(id(p),p);
+        if(eventsFile) for(var p:repo.listAll("jugadores")) if(active(p)) players.put(id(p),p);
         for(var row:rows) {
             try {
-                check(row.values().size()==(scores?9:12),"Número de columnas incorrecto.");
+                check(row.values().size()==(scores?9:schedule?10:12),"Número de columnas incorrecto.");
                 check(tournament.equals(norm(row.get(0))),"El torneo de la fila no es el seleccionado.");
                 String sport=norm(row.get(1));
                 String divisionKey=key(sport,norm(row.get(2)));
@@ -63,7 +77,7 @@ final class SportsPlan {
                 errors.add(new ApiError(row.line(),"registro","FILA_INVALIDA",e.getMessage()));
             }
         }
-        if(!scores && errors.isEmpty()) loaded.values().forEach(Division::checkScores);
+        if(eventsFile && errors.isEmpty()) loaded.values().forEach(Division::checkScores);
     }
 
     private final class Division {
@@ -71,6 +85,8 @@ final class SportsPlan {
         final Map<String,Object> division;
         final DeporteStrategy sport;
         final Map<String,Map<String,Object>> matches=new HashMap<>(), roster=new HashMap<>(), events=new HashMap<>();
+        final Map<String,Map<String,Object>> registrations=new HashMap<>(), rounds=new HashMap<>();
+        final Set<String> occupied=new HashSet<>();
         final Map<String,String> teamNames=new HashMap<>();
         final Map<String,List<Map<String,Object>>> byGame=new HashMap<>();
         final Map<String,Map<String,Object>> touched=new HashMap<>();
@@ -80,20 +96,26 @@ final class SportsPlan {
             this.division=division;
             base=root+"/divisiones/"+id(division)+"/";
             sport=factory.get(division.get("deporteId").toString());
-            for(var entry:repo.listAll(base+"inscripciones")){
+            for(var entry:load(base+"inscripciones")){
                 var team=clubs.get(entry.get("equipoId"));
-                if(active(entry)&&team!=null) teamNames.put(id(entry),norm(team.get("nombre")));
+                if(active(entry)&&team!=null){
+                    String name=norm(team.get("nombre"));
+                    teamNames.put(id(entry),name);
+                    index(registrations,name,entry);
+                }
             }
-            for(var game:repo.listAll(base+"partidos")){
-                if(!active(game)||game.get("fechaHoraInicio")==null)continue;
+            for(var game:load(base+"partidos")){
+                occupied.add(id(game));
+                if(game.get("fechaHoraInicio")==null)continue;
                 String home=teamNames.get(game.get(HOME)),away=teamNames.get(game.get(AWAY));
                 if(home==null||away==null)continue;
                 String when=OffsetDateTime.parse(game.get("fechaHoraInicio").toString()).atZoneSameInstant(zone).format(WHEN);
                 index(matches,key(home,away,when),game);
+                if(game.get("jornada")!=null)index(rounds,key(home,away,game.get("jornada")),game);
             }
-            if(!scores) for(var person:repo.listAll(base+"plantillas")) if(active(person))
+            if(eventsFile) for(var person:repo.listAll(base+"plantillas")) if(active(person))
                 index(roster,key(person.get("inscripcionId"),person.get("dorsal")),person);
-            for(var event:repo.listAll(base+"anotaciones")) if(active(event)){
+            if(!schedule)for(var event:repo.listAll(base+"anotaciones")) if(active(event)){
                 byGame.computeIfAbsent(event.get("partidoId").toString(),k->new ArrayList<>()).add(event);
                 index(events,key(event.get("partidoId"),event.get("inscripcionId"),event.get("jugadorId"),event.get("tipoAnotacion")),event);
             }
@@ -103,20 +125,78 @@ final class SportsPlan {
             String home=norm(row.get(3)), away=norm(row.get(4));
             check(!home.equals(away),"Los equipos deben ser distintos.");
             String when=row.get(5)+" "+row.get(6);
-            var game=matches.get(key(home,away,when));
-            check(game!=null,"Partido no encontrado. Revisa equipos, fecha y hora local de Programación.");
-            check(game!=AMBIGUOUS,"Hay varios partidos con esos datos.");
-            check(!"CANCELADO".equals(game.get("estadoPartido")),"El partido está cancelado.");
+            var local=registrations.get(home);
+            var visitor=registrations.get(away);
+            check(local!=null&&visitor!=null,"Revisa que ambos equipos estén inscritos en la categoría.");
+            check(local!=AMBIGUOUS&&visitor!=AMBIGUOUS,"Hay equipos con el mismo nombre en la categoría.");
+            OffsetDateTime date;
+            try{
+                var dt=LocalDateTime.parse(when,WHEN.withResolverStyle(java.time.format.ResolverStyle.STRICT));
+                check(dt.getYear()>0&&zone.getRules().getValidOffsets(dt).size()==1,"Hora local ambigua o inexistente.");
+                date=dt.atZone(zone).toOffsetDateTime();
+            }catch(DateTimeException e){throw new IllegalArgumentException("Fecha u hora inválida. Usa AAAA-MM-DD y HH:mm.");}
+            int round=schedule?row.number(8,"Jornada",1):0;
+            String exact=key(home,away,when);
+            var game=matches.get(exact);
+            if(schedule&&game==null)game=rounds.get(key(home,away,round));
+            check(game!=AMBIGUOUS,"Hay varios partidos con esos datos. Revisa los equipos, jornada y horario.");
+            boolean fresh=game==null;
             int before=changes.size();
+            if(fresh){
+                game=new HashMap<>();
+                String gameId="csv-"+hash(key(base,id(local),id(visitor),when));
+                while(!occupied.add(gameId))gameId="csv-"+hash(gameId);
+                game.put("id",gameId);
+                game.put(HOME,id(local));game.put(AWAY,id(visitor));
+                game.put("fechaHoraInicio",date.toString());
+                game.put("fase","REGULAR");game.put("estadoPartido","PROGRAMADO");
+                game.put("activo",true);game.put("resultadoConfirmado",false);
+                if(local.get("grupoId")!=null&&local.get("grupoId").equals(visitor.get("grupoId")))
+                    game.put("grupoId",local.get("grupoId"));
+                matches.put(exact,game);
+                if(!schedule)warnings.add(new ApiError(row.line(),"partido","PARTIDO_NUEVO",
+                        row.get(3)+" vs. "+row.get(4)+" · "+when+". Partido nuevo sin sede ni jornada. Completa los datos en Programación."));
+                newGames++;
+            }
+            check(!"CANCELADO".equals(game.get("estadoPartido")),"El partido está cancelado.");
+            check(schedule||active(game),"El partido está inactivo. Actívalo en Programación.");
+            String gamePath=base+"partidos/"+id(game);
+            if(fresh){
+                changes.put(gamePath,game);
+                created.add(gamePath);
+            }
             String path;
             Map<String,Object> previous;
             String warning="";
-            if(scores){
+            if(schedule){
+                path=gamePath;
+                previous=fresh?null:game;
+                check(seen.add(path)&&seen.add(key(base,home,away,round)),"Partido repetido en esta jornada.");
+                var venue=venues.get(norm(row.get(7)));
+                check(venue!=null&&venue!=AMBIGUOUS,"Sede no registrada o ambigua. Revisa el nombre de la sede.");
+                String flag=norm(row.get(9));
+                check(Set.of("true","false","si","no").contains(flag),"Activo debe ser Sí o No.");
+                boolean enabled=flag.equals("true")||flag.equals("si");
+                boolean moved=!OffsetDateTime.parse(game.get("fechaHoraInicio").toString()).toInstant().equals(date.toInstant());
+                boolean venueChanged=!id(venue).equals(game.get("sedeId"));
+                if(fresh||moved||venueChanged||!same(game,"jornada",round)||active(game)!=enabled){
+                    if(!fresh)corrections++;
+                    game=new HashMap<>(game);
+                    if(moved&&game.get("fechaHoraFin")!=null){
+                        var duration=Duration.between(OffsetDateTime.parse(game.get("fechaHoraInicio").toString()),
+                                OffsetDateTime.parse(game.get("fechaHoraFin").toString()));
+                        game.put("fechaHoraFin",date.plus(duration).toString());
+                    }
+                    game.put("fechaHoraInicio",date.toString());
+                    game.put("sedeId",id(venue));game.put("jornada",round);game.put("activo",enabled);
+                    changes.put(path,game);
+                }
+            }else if(scores){
                 int a=row.number(7,"Marcador local",0),b=row.number(8,"Marcador visitante",0);
                 check(a!=b||sport.admiteEmpate(division),
                         "El deporte o la categoría no permite empate.");
                 path=base+"partidos/"+id(game);
-                previous=game;
+                previous=fresh?null:game;
                 check(seen.add(path),"El partido está repetido en el CSV.");
                 warning=discrepancy(game,a,b);
                 if(!warning.isEmpty()) warnings.add(new ApiError(row.line(),"marcador","REVISAR_ANOTADORES",
@@ -182,7 +262,9 @@ final class SportsPlan {
             touched.put(id(game),game);
             lines.putIfAbsent(id(game),row.line());
             affected.add(id(division));
-            work.add(new Work(row,path,previous==null?"new":String.valueOf(previous.get("version"))+warning,
+            String version=key(previous==null?"new":previous.get("version"),warning,id(local),id(visitor),
+                    game.get("fechaHoraInicio"),game.get("sedeId"),game.get("version"));
+            work.add(new Work(row,path,version,
                     id(division),id(game),changes.size()-before));
         }
 

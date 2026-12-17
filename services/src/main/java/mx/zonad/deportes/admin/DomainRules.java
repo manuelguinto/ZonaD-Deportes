@@ -71,14 +71,6 @@ public final class DomainRules {
                 }
                 case "divisiones" -> {
                     sport(repo, row);
-                    String divisionPath = path + "/" + id;
-                    if (active(row) && repo.findById(divisionPath).filter(previous -> !active(previous)).isPresent()) {
-                        for (var game : repo.listAll(divisionPath + "/partidos")) {
-                            if (!active(game) || "CANCELADO".equals(game.get("estadoPartido"))
-                                    || game.get("fechaHoraInicio") == null) continue;
-                            schedule(repo, divisionPath, ref(game,"id"), game, Set.of(ref(game,LOCAL),ref(game,VISITA)));
-                        }
-                    }
                     if (row.containsKey("rama") && !Set.of("MIXTA", "VARONIL", "FEMENIL")
                             .contains(text(row, "rama"))) throw invalid("rama");
                     for (var field : List.of("puntosVictoria", "puntosEmpate", "puntosDerrota"))
@@ -155,7 +147,7 @@ public final class DomainRules {
         for (String team : List.of(home, away)) require(repo, base + "/inscripciones/" + team);
         if (row.get("sedeId") != null) require(repo, "sedes/" + ref(row, "sedeId"));
         if (row.get("fechaHoraInicio") != null || row.get("fechaHoraFin") != null || planned && !"PENDIENTE".equals(state))
-            schedule(repo, base, id, row, Set.of(home, away));
+            validateTime(row);
         if (confirmed || score) {
             int a = number(row, "marcadorLocal"), b = number(row, "marcadorVisitante");
             var strategy = sport(repo, division);
@@ -166,49 +158,11 @@ public final class DomainRules {
         } else if (Boolean.TRUE.equals(row.get("detalleAnotacionesCompleto"))) throw invalid("marcador");
     }
 
-    private record Slot(Instant start, Instant end) {
-        static Slot read(Map<String,Object> row) {
-            Instant from = OffsetDateTime.parse(text(row, "fechaHoraInicio")).toInstant();
-            Instant to = row.get("fechaHoraFin") == null ? from.plusNanos(1)
-                    : OffsetDateTime.parse(text(row, "fechaHoraFin")).toInstant();
-            if (!to.isAfter(from)) throw invalid("fechaHoraFin");
-            return new Slot(from, to);
-        }
-    }
-
-    private static void schedule(FirestoreRepository repo, String base, String id, Map<String,Object> row, Set<String> teams) {
-        Slot slot = Slot.read(row);
-        String divisions = base.substring(0, base.lastIndexOf('/'));
-        // Las inscripciones son locales a cada division. Comparar equipos por su identificador global.
-        Set<String> clubs = new HashSet<>();
-        for (String registration : teams)
-            repo.findById(base + "/inscripciones/" + registration)
-                    .map(item -> item.get("equipoId")).filter(String.class::isInstance)
-                    .map(String.class::cast).ifPresent(clubs::add);
-        for (var division : repo.listAll(divisions)) {
-            String sibling = divisions + "/" + division.get("id");
-            if (!active(division) || sibling.equals(base)) continue;
-            for (var game : repo.listAll(sibling + "/partidos")) {
-                if (!active(game) || "CANCELADO".equals(game.get("estadoPartido"))
-                        || game.get("fechaHoraInicio")==null) continue;
-                Slot existing = Slot.read(game);
-                if (!slot.start.isBefore(existing.end) || !existing.start.isBefore(slot.end)) continue;
-                boolean sameVenue = row.get("sedeId") != null && row.get("sedeId").equals(game.get("sedeId"));
-                if (sameVenue || List.of(LOCAL,VISITA).stream().anyMatch(side ->
-                        repo.findById(sibling + "/inscripciones/" + ref(game,side))
-                            .map(member -> member.get("equipoId")).filter(clubs::contains).isPresent()))
-                    throw new BusinessException("CONFLICTO_AGENDA", "Equipo o sede ocupado en otra division", HttpStatus.CONFLICT);
-            }
-        }
-        for (var other : repo.listAll(base + "/partidos")) {
-            if (!active(other) || id.equals(other.get("id")) || "CANCELADO".equals(other.get("estadoPartido"))
-                    || other.get("fechaHoraInicio") == null) continue;
-            Slot existing = Slot.read(other);
-            if (slot.start.isBefore(existing.end) && existing.start.isBefore(slot.end)
-                    && (row.get("sedeId") != null && row.get("sedeId").equals(other.get("sedeId"))
-                    || teams.stream().anyMatch(t -> t.equals(other.get(LOCAL)) || t.equals(other.get(VISITA)))))
-                throw new BusinessException("CONFLICTO_AGENDA", "Equipo o sede con horario ocupado", HttpStatus.CONFLICT);
-        }
+    private static void validateTime(Map<String,Object> row) {
+        Instant start = OffsetDateTime.parse(text(row, "fechaHoraInicio")).toInstant();
+        if (row.get("fechaHoraFin") != null &&
+                !OffsetDateTime.parse(text(row, "fechaHoraFin")).toInstant().isAfter(start))
+            throw invalid("fechaHoraFin");
     }
 
     private static void reconcile(FirestoreRepository repo, String base, String match, Map<String,Object> game,

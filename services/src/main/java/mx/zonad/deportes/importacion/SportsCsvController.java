@@ -28,7 +28,7 @@ public class SportsCsvController {
         this.stats=stats;
     }
 
-    public record Report(int filas,int cambios,int correcciones,int altas,int categorias,int bloques,
+    public record Report(int filas,int cambios,int correcciones,int altas,int partidosNuevos,int categorias,int bloques,
                          List<ApiError> errores,List<ApiError> advertencias,String revision,boolean aplicado,List<List<String>> muestra) {}
 
     @PostMapping(value="/{tipo}", consumes="text/csv")
@@ -37,24 +37,24 @@ public class SportsCsvController {
               @RequestHeader(value="X-Revision-CSV",defaultValue="") String revision,
               Authentication auth,HttpServletRequest request) throws IOException {
         FirestoreRepository.requireId(torneoId);
-        if(!Set.of("resultados","anotadores").contains(tipo))throw invalid("Elige Resultados o Anotadores.");
+        if(!Set.of("resultados","anotadores","programacion").contains(tipo))throw invalid("Elige Resultados, Anotadores o Programación.");
         if(altas && auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_SUPER_ADMIN")))
             throw new BusinessException("ACCESO_DENEGADO","Solo el administrador general puede registrar jugadores.",HttpStatus.FORBIDDEN);
-        boolean scores=tipo.equals("resultados");
-        List<Row> rows=read(request.getInputStream(),scores);
+        boolean events=tipo.equals("anotadores");
+        List<Row> rows=read(request.getInputStream(),tipo);
         boolean apply=!revision.isBlank();
         String root="torneos/"+torneoId;
         String who=auth.getName();
         // Para el calendario completo (386 resultados) basta una sola lectura transaccional al confirmar.
-        boolean single=apply && rows.size()*(altas&&!scores?3:1)<=LIMIT;
+        boolean single=apply && rows.size()*(events?(altas?4:2):1)<=LIMIT;
         var plan=single ? repo.atomic(tx->{
-            var current=new SportsPlan(tx,factory,torneoId,scores,altas,rows);
+            var current=new SportsPlan(tx,factory,torneoId,tipo,altas,rows);
             if(current.errors.isEmpty()){
                 if(!revision.equals(signature(current,torneoId,tipo,altas,who)))throw stale();
                 if(!current.changes.isEmpty())save(tx,root,current,revision,tipo,who,1,1);
             }
             return current;
-        }) : new SportsPlan(repo,factory,torneoId,scores,altas,rows);
+        }) : new SportsPlan(repo,factory,torneoId,tipo,altas,rows);
         String fingerprint=signature(plan,torneoId,tipo,altas,who);
         List<List<Work>> blocks=plan.errors.isEmpty()?blocks(plan.work):List.of();
         boolean saved=false;
@@ -65,7 +65,7 @@ public class SportsCsvController {
             if(!single) for(var block:blocks){
                 int number=++offset;
                 repo.atomic(tx->{
-                    var current=new SportsPlan(tx,factory,torneoId,scores,altas,block.stream().map(Work::row).toList());
+                    var current=new SportsPlan(tx,factory,torneoId,tipo,altas,block.stream().map(Work::row).toList());
                     if(!current.errors.isEmpty()||current.changes.size()>LIMIT||current.work.size()!=block.size()) throw stale();
                     for(int i=0;i<block.size();i++){
                         var old=block.get(i);
@@ -80,7 +80,7 @@ public class SportsCsvController {
             for(String division:plan.affected)stats.recalcular(torneoId,division);
             saved=true;
         }
-        var report=new Report(rows.size(),changed,plan.corrections,plan.additions,plan.affected.size(),
+        var report=new Report(rows.size(),changed,plan.corrections,plan.additions,plan.newGames,plan.affected.size(),
                 blocks.size(),plan.errors,plan.warnings,plan.errors.isEmpty()?fingerprint:"",saved,
                 rows.stream().limit(5).map(Row::values).toList());
         return ApiResponse.ok(saved?"Importación finalizada":"Revisión del CSV",report,(String)request.getAttribute("traceId"));

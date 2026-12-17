@@ -96,6 +96,14 @@ class NoticeImagesTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.fechaPublicacion").value(DATE));
     }
 
+    @Test void retirarAvisoLoOcultaEImpideEditarElRegistro() throws Exception {
+        mvc.perform(delete(BASE + "/n")).andExpect(status().isOk());
+        mvc.perform(get(BASE)).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(delete(BASE + "/n")).andExpect(status().isNotFound());
+        mvc.perform(put(BASE + "/n").contentType("application/json")
+                .content("{\"titulo\":\"Prueba\",\"mensaje\":\"Texto\"}")).andExpect(status().isNotFound());
+    }
+
     @Test void editAndRemoveLastReference() throws Exception {
         mvc.perform(get(BASE)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].mensaje").value("Anterior"));
         String url = upload("png");

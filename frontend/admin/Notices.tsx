@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {Monitor,Smartphone} from 'lucide-react'
+import {Monitor,Smartphone,Pencil,Trash2,Plus} from 'lucide-react'
 import {NoticeEditor} from './NoticeEditor'
 import {cleanNotice,editableMessage,isNoticeImage,maxLength,NoticeBody} from '../NoticeBody'
 import {destinations,prefix,visible} from '../notices'
@@ -10,6 +10,10 @@ type Props={
  api:(path:string,method?:string,body?:object,signal?:AbortSignal)=>Promise<Item|Item[]>
 }
 export function Notices({name,sports,published,tour,token,api}:Props){
+ const form=useRef<HTMLFormElement>(null)
+ const [loading,setLoading]=useState(true)
+ const [listError,setListError]=useState('')
+ const [removed,setRemoved]=useState('')
  const [items,setItems]=useState<Item[]>([])
  const privateImages=useRef(new Map<string,string>())
  const [editing,setEditing]=useState('')
@@ -45,7 +49,7 @@ export function Notices({name,sports,published,tour,token,api}:Props){
   mounted.current=true
   api(path,'GET',undefined,ctrl.signal).then(rows=>{
    if(!ctrl.signal.aborted&&Array.isArray(rows))setItems(rows)
-  }).catch(()=>{if(!ctrl.signal.aborted)setError('No se pudieron consultar los avisos del torneo.')})
+  }).catch(()=>{if(!ctrl.signal.aborted)setListError('No se pudieron consultar los avisos del torneo.')}).finally(()=>{if(!ctrl.signal.aborted)setLoading(false)})
   return ()=>{mounted.current=false;ctrl.abort();release()}
  },[tour])
  useEffect(()=>{
@@ -92,7 +96,22 @@ export function Notices({name,sports,published,tour,token,api}:Props){
   if((message||title)&&!window.confirm('¿Descartar el contenido del editor para cambiar de aviso?'))return
   release()
   setNotice('')
+  setRemoved('')
   start(items.find(i=>i.id===id))
+  form.current?.scrollIntoView({block:'start'})
+  form.current?.querySelector<HTMLInputElement>('input[placeholder="Ej. Cambio de sede"]')?.focus({preventScroll:true})
+ }
+ async function remove(item:Item){
+  if(busy||uploading||!window.confirm('¿Eliminar «'+item.titulo+'»? El aviso dejará de aparecer en el portal.'+
+   (editing===item.id?' También se descartarán los cambios sin guardar.':'')))return
+  setBusy(true);setListError('');setRemoved('');setNotice('')
+  try{
+   await api(path+'/'+encodeURIComponent(item.id),'DELETE')
+   setItems(rows=>rows.filter(row=>row.id!==item.id))
+   if(editing===item.id){release();start()}
+   setRemoved('Aviso eliminado: '+item.titulo)
+  }catch(e){setListError(e instanceof TypeError?'No se pudo confirmar la eliminación. Actualiza la lista.':(e as Error).message)}
+  finally{setBusy(false)}
  }
  async function publish(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -104,7 +123,7 @@ export function Notices({name,sports,published,tour,token,api}:Props){
    setError('Revisa el título y el mensaje. El destino se selecciona en la lista.');return
   }
   if(body.removed&&!window.confirm('El aviso contiene elementos no permitidos. ¿Guardar únicamente lo que ves en la vista previa?'))return
-  setBusy(true)
+  setBusy(true);setRemoved('')
   try{
    const saved=await api(path+(editing?'/'+encodeURIComponent(editing):''),editing?'PUT':'POST',
     {titulo:tag+title.trim(),mensaje:body.message}) as Item
@@ -116,13 +135,29 @@ export function Notices({name,sports,published,tour,token,api}:Props){
   finally{setBusy(false)}
  }
  return <div className="guide-layout notice-layout">
-  <form className="zd-card" onSubmit={publish}>
-   <fieldset disabled={busy} className="grid gap-4">
+  <section className="zd-card notice-list" aria-label="Avisos del torneo">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h2>Avisos del torneo ({items.length})</h2>
+    <button type="button" className="zd-primary inline-flex items-center gap-1" disabled={busy||uploading} onClick={()=>select('')}><Plus size={16}/>Nuevo aviso</button>
+   </div>
+   {listError&&<p role="alert">{listError}</p>}
+   {removed&&<p className="guide-success" role="status">{removed}</p>}
+   {loading?<p>Cargando avisos…</p>:!items.length&&!listError&&<p>Aún no hay avisos para este torneo.</p>}
+   <ul>
+    {items.map(item=><li key={item.id} aria-current={editing===item.id?'true':undefined}>
+     <div className="min-w-0"><strong>{item.titulo}</strong>
+      <p><time dateTime={item.fechaPublicacion}>{new Date(item.fechaPublicacion).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'})}</time></p>
+     </div>
+     <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={busy||uploading||editing===item.id} onClick={()=>select(item.id)}><Pencil size={15}/>{editing===item.id?'Editando':'Editar'}</button>
+      <button type="button" className="notice-delete" disabled={busy||uploading} onClick={()=>remove(item)}><Trash2 size={15}/>Eliminar</button>
+     </div>
+    </li>)}
+   </ul>
+  </section>
+  <form ref={form} className="zd-card" onSubmit={publish}>
+   <fieldset disabled={busy||loading} className="grid gap-4">
     <h2>{editing?'Editar aviso':'Nuevo aviso'}</h2>
-    {items.length>0&&<label>Aviso<select disabled={uploading} value={editing} onChange={e=>select(e.target.value)}>
-     <option value="">Crear un aviso nuevo</option>
-     {items.map(i=><option key={i.id} value={i.id}>{i.titulo} · {i.fechaPublicacion.slice(0,10)}</option>)}
-    </select></label>}
     <label>Destinatarios<select value={destination} onChange={e=>{choose(e.target.value);setNotice('')}}>
      <option value="">Todos los deportes</option>
      {destinations.filter(d=>sports.includes(d.id)||destination===d.id).map(d=><option key={d.id} value={d.id}>{d.nombre}</option>)}

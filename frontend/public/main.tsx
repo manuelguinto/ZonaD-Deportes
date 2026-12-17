@@ -1,4 +1,4 @@
-﻿import {Visits} from './Visits'
+import {Visits} from './Visits'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Star,Trophy,MapPin,Users,Shield,ArrowRight,X,RefreshCw,Search,Check,Clock3} from 'lucide-react'
@@ -15,9 +15,11 @@ import {Daily,useDaily} from './Daily'
 import {Fixtures,Standings,Leaders,pending,finished,status} from './Panels'
 import {date,label,part,useRows,type Named,type Division,type Entry,type Match,type Leader,type Standing,type Tournament} from './api'
 
-const pages=['Resumen','Partidos','Posiciones','Estadísticas','Equipos'] as const
+const pages=['Resumen','Partidos','Resultados','Estadísticas','Equipos'] as const
 type Page=typeof pages[number]
 const titles:Record<string,string>={FUTBOL:'Fútbol',BASQUETBOL:'Básquetbol',EN_CURSO:'En curso'}
+
+const normalizeTeam=(name:string)=>name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 
 function Portal(){
  const [version,reload]=useState(0)
@@ -62,8 +64,9 @@ function Portal(){
  const upcoming=games.filter(pending)
  const latest=games.filter(finished).reverse()
  const rounds=[...new Set(games.map(g=>g.jornada).filter(Boolean))].sort((a,b)=>a-b)
- const active=round||upcoming[0]?.jornada||rounds.at(-1)||0
- const inRound=games.filter(g=>!active||g.jornada===active)
+ if(games.some(g=>!g.jornada))rounds.push(-1)
+ const active=rounds.includes(round)?round:upcoming.length?(upcoming[0].jornada||-1):(rounds.filter(r=>r>0).at(-1)??rounds.at(-1)??0)
+ const inRound=games.filter(g=>active===-1?!g.jornada:!active||g.jornada===active)
  const selectedTeams=entries.rows.filter(e=>!group||e.grupoId===group)
  const sources=[tournaments,divisions,entries,groups,positions,leaders,matches,daily]
  const error=sources.some(r=>r.error)
@@ -81,7 +84,7 @@ function Portal(){
  useEffect(()=>{try{localStorage.setItem('zd:fav',JSON.stringify(fav))}catch{}},[fav])
  const toggle=(id:string)=>save(list=>list.includes(id)?list.filter(i=>i!==id):[...list,id])
  function go(next:Page){
-  if(all&&next!=='Resumen'&&next!=='Partidos'){setAll(false);filter('')}
+  if(all&&next!=='Resumen'&&next!=='Partidos'&&next!=='Resultados'){setAll(false);filter('')}
   popup('');show(next);search('');pick(0);window.scrollTo(0,0)
  }
  function reset(){filter('');go('Resumen')}
@@ -91,7 +94,18 @@ function Portal(){
  }
  function teamDetail(id:string){club(id);popup('equipo')}
  const fixtures=(list:Match[])=><Fixtures {...{list,zone,teamFor}} open={m=>{open(m);popup('partido')}}/>
- const standings=(full=false)=><Standings {...{table,basket,teamDetail}} expand={full?undefined:()=>go('Posiciones')}/>
+ const standings=(full=false)=><Standings {...{table,basket,teamDetail}} expand={full?undefined:()=>go('Estadísticas')}/>
+ const teamSearch=<label className="search"><Search size={17}/><input type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" value={query} onChange={e=>search(e.target.value)}/></label>
+ const term=normalizeTeam(query)
+ const matchesTeam=(id:string)=>normalizeTeam(label(id)).includes(term)
+ const results=page!=='Resultados'?[]:(all?daily.rows:[{division:d?.id,entries:entries.rows,matches:matches.rows}]).flatMap(row=>{
+  const teams=new Map(row.entries.map(e=>[e.id,e.equipoId]))
+  const resolve=(id:string)=>teams.get(id)??id
+  const categoryName=options.find(v=>v.id===row.division)?.nombre
+  return row.matches.filter(m=>finished(m)&&(!group||m.grupoId===group)&&
+   (!term||matchesTeam(resolve(m.equipoLocalInscripcionId))||matchesTeam(resolve(m.equipoVisitanteInscripcionId))))
+   .map(m=>({m,resolve,categoryName,division:row.division,time:m.fechaHoraInicio?Date.parse(m.fechaHoraInicio):0}))
+ }).sort((a,b)=>b.time-a.time)
  const leadersPanel=<Leaders {...{players,basket,teamDetail}}/>
  const overlayTitle=overlay==='torneos'?'Torneos disponibles':overlay==='favoritos'?'Mis favoritos':overlay==='partido'?'Detalle del partido':'Ficha del equipo'
  return <TeamSport.Provider value={{basket,municipal}}>
@@ -105,7 +119,7 @@ function Portal(){
       if(next&&!active){select(next.id);filter('');go(page)}
      }}>
       <span aria-hidden="true">{id==='BASQUETBOL'?'🏀':'⚽'}</span>
-      {titles[id]||sports.rows.find(s=>s.id===id)?.nombre||label(id)}
+      {sports.rows.find(s=>s.id===id)?.nombre||titles[id]||label(id)}
      </button>
     })}
    </div>
@@ -135,7 +149,7 @@ function Portal(){
      <label><Users/><select aria-label="Categoría" value={all?'':d.id} onChange={e=>{
        const id=e.target.value
        setAll(!id);if(id)select(id)
-       filter('');go(!id&&page!=='Resumen'?'Partidos':page)
+       filter('');go(!id&&page!=='Resumen'&&page!=='Resultados'?'Partidos':page)
      }}>
       <option value="">Todas las categorías</option>
       {options.map(v=><option key={v.id} value={v.id}>{v.id===d.id&&v.rama&&!municipal?category+' · '+label(v.rama):v.nombre}</option>)}
@@ -145,29 +159,36 @@ function Portal(){
      </select><ChevronDown/></label>}
      <button className="refresh" onClick={refresh} aria-label="Actualizar datos"><RefreshCw size={17}/></button>
     </div>
-    {loading?<div role="status" className="panel feedback">Cargando información…</div>:all?
+    {loading?<div role="status" className="panel feedback">Cargando información…</div>:page==='Resultados'?
+     <section className="panel results">
+      <div className="heading"><h2><Clock3/>Resultados ({results.length})</h2>{teamSearch}</div>
+      {!results.length&&<p className="empty" role="status">{term?'No hay resultados para ese equipo con los filtros seleccionados.':'Aún no hay resultados confirmados para esta selección.'}</p>}
+      {results.map(({m,resolve,division,categoryName},i)=><Fixtures key={division+'/'+m.id}
+       list={[m]} zone={zone} teamFor={resolve} category={all?categoryName:undefined}
+       previousDay={i?date(results[i-1].m.fechaHoraInicio,zone):undefined}
+       open={game=>{setDetailDivision(division);open(game);popup('partido')}}/>)}
+     </section>:all?
      <Daily rows={daily.rows} options={options} zone={zone} group={group} open={(m,id)=>{setDetailDivision(id);open(m);popup('partido')}}/>:<>
      {page==='Resumen'&&<div className="panels">
       <div className="stack">
        <section className="panel"><div className="heading"><h2><CalendarDays/>Próximos partidos</h2><button className="link" onClick={()=>go('Partidos')}>Ver todos <ArrowRight/></button></div>
         {fixtures(upcoming.slice(0,4))}
        </section>
-       <section className="panel"><div className="heading"><h2><Clock3/>Últimos resultados</h2>{latest.length>0&&<button className="link" onClick={()=>{go('Partidos');pick(latest[0].jornada)}}>Ver todos <ArrowRight/></button>}</div>{fixtures(latest.slice(0,4))}</section>
+       <section className="panel"><div className="heading"><h2><Clock3/>Últimos resultados</h2>{latest.length>0&&<button className="link" onClick={()=>go('Resultados')}>Ver todos <ArrowRight/></button>}</div>{fixtures(latest.slice(0,4))}</section>
       </div>
       <div className="stack">{standings()}{leadersPanel}</div>
      </div>}
-     {page==='Posiciones'&&standings(true)}
-     {page==='Estadísticas'&&<div className="stack">{leadersPanel}{standings(true)}</div>}
+     {page==='Estadísticas'&&<div className="stack">{standings(true)}{leadersPanel}</div>}
      {page==='Partidos'&&<section className="panel">
       <div className="heading"><h2><CalendarDays/>Calendario</h2>
       {!!rounds.length&&<div className="pager"><button aria-label="Anterior" disabled={active===rounds[0]} onClick={()=>pick(rounds[rounds.indexOf(active)-1])}><ChevronLeft/></button>
-      <select aria-label="Jornada" value={active} onChange={e=>pick(Number(e.target.value))}>{rounds.map(r=><option key={r} value={r}>{municipal?date(games.find(g=>g.jornada===r)?.fechaHoraInicio,zone,'short'):'Jornada '+r}</option>)}</select>
+      <select aria-label="Jornada" value={active} onChange={e=>pick(Number(e.target.value))}>{rounds.map(r=><option key={r} value={r}>{r===-1?'Sin jornada':municipal?date(games.find(g=>g.jornada===r)?.fechaHoraInicio,zone,'short'):'Jornada '+r}</option>)}</select>
       <button aria-label="Siguiente" disabled={active===rounds.at(-1)} onClick={()=>pick(rounds[rounds.indexOf(active)+1])}><ChevronRight/></button></div>}
       </div>{fixtures(inRound)}
      </section>}
      {page==='Equipos'&&<section className="panel"><div className="heading"><h2><Users/>Equipos</h2>
-      <label className="search"><Search size={17}/><input type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" value={query} onChange={e=>search(e.target.value)}/></label></div>
-      <div className="clubs">{selectedTeams.filter(e=>label(e.equipoId).toLowerCase().includes(query.toLowerCase())).map(e=>
+      {teamSearch}</div>
+      <div className="clubs">{selectedTeams.filter(e=>matchesTeam(e.equipoId)).map(e=>
        <button key={e.id} onClick={()=>teamDetail(e.equipoId)}><Crest id={e.equipoId} size={52}/>{label(e.equipoId)}<ChevronRight/></button>)}</div></section>}
     </>}
     </>}
@@ -183,7 +204,7 @@ function Portal(){
     </>}
     {overlay==='partido'&&match&&<div className="detail">
      {detail&&<p>{options.find(v=>v.id===detail.division)?.nombre}</p>}
-     <p>Jornada {match.jornada} · {status(match)}</p>
+     <p>{match.jornada?'Jornada '+match.jornada:'Sin jornada'} · {status(match)}</p>
      <div className="duel">{[match.equipoLocalInscripcionId,match.equipoVisitanteInscripcionId].map((id,i)=><div key={id}>
       {i===1&&<strong>{finished(match)?match.marcadorLocal+' – '+match.marcadorVisitante:'VS'}</strong>}
       <button onClick={()=>teamDetail(teamFor(id))}><Crest id={teamFor(id)} size={64}/>{label(teamFor(id))}</button></div>)}</div>

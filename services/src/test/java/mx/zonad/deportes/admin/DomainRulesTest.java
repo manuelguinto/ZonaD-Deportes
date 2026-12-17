@@ -51,12 +51,14 @@ class DomainRulesTest {
     }
 
     @Test
-    void horariosContiguosPermitidosYConflictoEnOtraZonaHoraria() {
+    void permiteCrucesPeroExigeDuracionPositiva() {
         var row = game();
         when(repo.listAll(BASE + "/partidos")).thenReturn(List.of(Map.copyOf(row)));
         row.put("fechaHoraInicio", "2026-05-01T06:30:00-06:00");
         row.put("fechaHoraFin", "2026-05-01T08:00:00-06:00");
-        assertEquals(409, assertThrows(BusinessException.class, () -> validate("partidos", row)).getStatus().value());
+        validate("partidos", row);
+        row.put("fechaHoraInicio", "2026-05-01T08:00:00-06:00");
+        assertThrows(BusinessException.class, () -> validate("partidos", row));
         row.put("fechaHoraInicio", "2026-05-01T07:00:00-06:00");
         validate("partidos", row);
         row.put("marcadorLocal", 0);
@@ -107,8 +109,8 @@ class DomainRulesTest {
         document(divisions+"/otra/inscripciones/local2",Map.of("equipoId","club"));
         when(repo.listAll(divisions)).thenReturn(List.of(Map.of("id","otra","activo",true)));
         when(repo.listAll(divisions+"/otra/partidos")).thenReturn(List.of(other));
-        assertEquals(409,assertThrows(BusinessException.class,()->validate("partidos",row)).getStatus().value());
-        other.put("estadoPartido","CANCELADO");
         assertDoesNotThrow(()->validate("partidos",row));
+        verify(repo,never()).listAll(divisions);
+        verify(repo,never()).listAll(divisions+"/otra/partidos");
     }
 }

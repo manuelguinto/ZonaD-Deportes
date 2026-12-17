@@ -1,4 +1,4 @@
-﻿.guide nav,.guide nav button,.guide .guide-check {display:flex;align-items:center;gap:.55rem}
+.guide nav,.guide nav button,.guide .guide-check {display:flex;align-items:center;gap:.55rem}
 .guide nav {margin:1rem 0;flex-wrap:wrap}
 .guide nav button {flex:1 1 auto;justify-content:center}
 .guide nav button[aria-current]{box-shadow:inset 0 -4px #42d4bb}
@@ -18,3 +18,11 @@
  .guide article {display:flex;justify-content:space-between}
  .guide article>div:last-child {justify-content:end}
 }
+.notice-layout .notice-list{grid-column:1/-1}
+.notice-list ul{max-height:19rem;overflow-y:auto;margin:0;padding:0;list-style:none}
+.notice-list li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-top:1px solid #deebf6;padding:.7rem .3rem}
+.notice-list li[aria-current]{background:#eff7ff}
+.notice-list li button{display:inline-flex;align-items:center;gap:.4rem}
+.zd-admin .notice-list .notice-delete{color:#af243b;border-color:#efb9c1}
+.notice-list>div{margin-bottom:.7rem}
+.notice-layout form{scroll-margin-top:1rem}

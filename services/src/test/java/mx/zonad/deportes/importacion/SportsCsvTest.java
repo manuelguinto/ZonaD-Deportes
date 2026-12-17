@@ -72,6 +72,52 @@ class SportsCsvTest {
         assertTrue(result.changes.isEmpty());
     }
 
+    private SportsPlan schedule(String body){
+        var input=HEADER+"sede,jornada,activo\n"+body;
+        var rows=SportsCsv.read(new ByteArrayInputStream(input.getBytes(UTF_8)),"programacion");
+        return new SportsPlan(repo,factory,"t","programacion",false,rows);
+    }
+    @Test void programaCorrigeYConservaElResultado(){
+        fixture();
+        when(repo.listAll("sedes")).thenReturn(List.of(Map.of("id","campo","nombre","Estadio")));
+        var current=Map.<String,Object>of("id","g","fechaHoraInicio","2026-12-20T16:00:00Z",
+          "equipoLocalInscripcionId","a","equipoVisitanteInscripcionId","b","jornada",1,"version",1,
+          "resultadoConfirmado",true,"marcadorLocal",2,"marcadorVisitante",0,"estadoPartido","FINALIZADO");
+        when(repo.listAll(BASE+"partidos")).thenReturn(List.of(current));
+        var moved=schedule(MATCH.replace("10:00","12:00")+"Estadio,1,true");
+        assertTrue(moved.errors.isEmpty());
+        assertEquals(1,moved.corrections);
+        var game=moved.changes.get(BASE+"partidos/g");
+        assertEquals(2,game.get("marcadorLocal"));
+        assertEquals("2026-12-20T12:00-06:00",game.get("fechaHoraInicio"));
+        when(repo.listAll(BASE+"partidos")).thenReturn(List.of(game));
+        assertTrue(schedule(MATCH.replace("10:00","12:00")+"Estadio,1,true").changes.isEmpty());
+        assertEquals(1,schedule(MATCH+"Estadio,2,true").newGames);
+        assertFalse(schedule(MATCH+"Estadio,1,false").errors.size()>0);
+        assertEquals(1,schedule(MATCH+"Otra,1,true").errors.size());
+        assertEquals(1,schedule(MATCH.replace("10:00","25:61")+"Estadio,1,true").errors.size());
+    }
+
+    @Test void altaDesdeAmbasHojasPermiteCompartirHorarioYSede(){
+        fixture();
+        when(repo.listAll(BASE+"partidos")).thenReturn(List.of());
+        when(repo.listAll("sedes")).thenReturn(List.of(Map.of("id","campo","nombre","Estadio")));
+        var scores=plan(HEADER+"marcadorLocal,marcadorVisitante\n"+MATCH+"0,0",true,false);
+        assertTrue(scores.errors.isEmpty());
+        assertEquals(1,scores.newGames);
+        assertTrue(scores.created.containsAll(scores.changes.keySet()));
+        var events=plan(EVENTS+MATCH+"Norte,7,Ana,GOL,1\n"+MATCH+"Norte,8,Isa,GOL,1",false,true);
+        assertTrue(events.errors.isEmpty());
+        assertEquals(1,events.newGames);
+        assertTrue(events.created.containsAll(scores.created));
+        var clash=schedule(MATCH+"Estadio,1,true\n"+MATCH.replace("Norte,Sur","Sur,Norte")+"Estadio,2,true");
+        assertTrue(clash.errors.isEmpty());
+        assertEquals(2,clash.newGames);
+        when(repo.listAll(BASE+"partidos")).thenReturn(List.of(Map.of("id","prior","fechaHoraInicio","2026-12-20T16:00:00Z",
+                "equipoLocalInscripcionId","b","equipoVisitanteInscripcionId","a","jornada",2)));
+        assertTrue(schedule(MATCH+"Estadio,1,true").errors.isEmpty());
+    }
+
     @Test void bloquesMantienenElPartidoCompleto(){
         var records=new ArrayList<SportsPlan.Work>();
         for(int i=0;i<400;i++)records.add(new SportsPlan.Work(null,""+i,"new","d",i<397?"a":"b",1));

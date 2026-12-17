@@ -42,7 +42,7 @@ class TournamentAccessTest {
         var api = mvc("test");
         String path = ADMIN + "torneos/A/anuncios";
         for (String role : new String[]{"CAPTURISTA", "CONSULTA_ADMIN", "PUBLICO", "ADMIN_TORNEO"}) {
-            for (var operation : java.util.List.of(post(path), get(path), put(path + "/n")))
+            for (var operation : java.util.List.of(post(path), get(path), put(path + "/n"), delete(path + "/n")))
                 api.perform(operation.header("X-Test-Role", role)
                     .header("X-Test-Torneo", role.equals("ADMIN_TORNEO") ? "B" : "A"))
                     .andExpect(status().isForbidden());

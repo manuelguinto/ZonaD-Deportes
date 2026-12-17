@@ -44,6 +44,25 @@ public class AdminDivisionController {
         return ApiResponse.ok("Anuncio actualizado", guardar(torneoId, id, body, request), trace(request));
     }
 
+    @DeleteMapping("/anuncios/{id}")
+    public ApiResponse<Map<String,String>> retirarAnuncio(@PathVariable String torneoId, @PathVariable String id,
+            HttpServletRequest request) {
+        FirestoreRepository.requireId(torneoId);
+        FirestoreRepository.requireId(id);
+        String tournament = "torneos/" + torneoId;
+        String path = tournament + "/anuncios/" + id;
+        synchronized (images == null ? new Object() : images) {
+            String previous = repository.atomic(tx -> {
+                active(tx, tournament);
+                var notice = active(tx, path);
+                tx.update(path, Map.of("activo", false));
+                return (String) notice.get("mensaje");
+            });
+            if (images != null) images.cleanup(torneoId, previous, Set.of());
+        }
+        return ApiResponse.ok("Aviso eliminado", Map.of("id", id), trace(request));
+    }
+
     @PostMapping("/anuncios")
     public ResponseEntity<ApiResponse<Anuncio>> publicarAnuncio(@PathVariable String torneoId,
             @RequestBody Map<String, Object> body, HttpServletRequest request) {

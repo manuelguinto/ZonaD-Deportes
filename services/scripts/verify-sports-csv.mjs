@@ -1,4 +1,4 @@
-﻿import {spawn} from 'node:child_process'
+import {spawn} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {setTimeout as pause} from 'node:timers/promises'
@@ -41,7 +41,7 @@ const header='torneo,deporte,categoria,local,visitante,fecha,hora,'
 const csv=(scores,rows)=>'\ufeff'+header+(scores?'marcadorLocal,marcadorVisitante':'equipo,dorsal,jugador,tipoAnotacion,cantidad')+'\r\n'+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n')+'\r\n'
 const api='http://127.0.0.1:18086/api/v1/admin/torneos/municipales-2026/'
 async function send(file,revision='',role='SUPER_ADMIN',expected=200,add=false){
- const kind=file.includes('tipoAnotacion')?'anotadores':'resultados'
+ const kind=file.includes('tipoAnotacion')?'anotadores':file.includes('sede,jornada,activo')?'programacion':'resultados'
  const t=performance.now()
  const r=await fetch(api+'carga-csv/'+kind+'?altas='+add,{method:'POST',redirect:'error',headers:{
  'Content-Type':'text/csv;charset=UTF-8','X-Test-Role':role,'X-Test-Torneo':'municipales-2026','X-Revision-CSV':revision},body:file})
@@ -59,6 +59,12 @@ try{
   assert.equal(r.status,200)
  }
  await start(18086,[process.argv[2]||'services/target/zonad-deportes-services-1.0.0.jar','--server.address='+host,'--server.port=18086'],'/actuator/health')
+ if(process.argv[4]){
+  const actual=await send(readFileSync(process.argv[4],'utf8'))
+  assert.equal(actual.filas,386)
+  assert.deepEqual(actual.errores.slice(0,3),[])
+  assert.equal(actual.cambios,0)
+ }
  const results=process.argv[3]?readFileSync(process.argv[3],'utf8'):csv(true,games.map(g=>[...g,1,0]))
  await send(results,'','CAPTURISTA',403)
  await send(results,'','CONSULTA_ADMIN',403)
@@ -107,5 +113,32 @@ try{
  assert.equal(repair.correcciones,1)
  assert((await send(fix,repair.revision)).aplicado)
  assert.equal((await send(lower)).advertencias.length,0)
+ const programming=(game,round,active=true)=>csv(true,[[...game,'Campo 3 Cimientos',round,active]])
+  .replace('marcadorLocal,marcadorVisitante','sede,jornada,activo')
+ const saveOnce=async(file,newGames,corrections)=>{
+  const plan=await send(file)
+  assert.deepEqual(plan.errores.slice(0,3),[])
+  assert.equal(plan.partidosNuevos,newGames)
+  assert.equal(plan.correcciones,corrections)
+  assert.equal(plan.cambios,1)
+  assert((await send(file,plan.revision)).aplicado)
+  assert.equal((await send(file)).cambios,0)
+ }
+ const later=time=>[...games[0].slice(0,6),time]
+ await saveOnce(programming(later('21:00'),21),1,0)
+ await saveOnce(programming(later('21:20'),21),0,1)
+ await saveOnce(programming(later('21:20'),21,false),0,1)
+ await saveOnce(programming(later('21:20'),21),0,1)
+ await saveOnce(csv(true,[[...later('21:20'),3,0]]),0,0)
+ await saveOnce(csv(true,[[...later('21:20'),2,0]]),0,1)
+ await saveOnce(programming(later('21:30'),21),0,1)
+ assert.equal((await send(csv(true,[[...later('21:30'),2,0]]))).cambios,0)
+ await saveOnce(csv(true,[[...later('22:00'),1,0]]),1,0)
+ await saveOnce(programming(later('22:00'),22),0,1)
+ const goal=n=>csv(false,[[...later('23:00'),games[0][3],7,'Prueba, "Núñez"','GOL',n]])
+ await saveOnce(goal(1),1,0)
+ await saveOnce(goal(2),0,1)
+ await saveOnce(programming(later('23:00'),23),0,1)
+ assert.equal((await send(goal(2))).cambios,0)
  console.log('CSV OK')
 }finally{for(const child of children.reverse())child.kill()}

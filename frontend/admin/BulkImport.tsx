@@ -1,8 +1,8 @@
-﻿import {useState} from 'react'
-import {Download,FileCheck2,FileUp,Goal,Medal} from 'lucide-react'
+import {useState} from 'react'
+import {CalendarDays,Download,FileCheck2,FileUp,Goal,Medal} from 'lucide-react'
 
 type Report={
-  advertencias?:{fila:number,mensaje:string}[],
+  partidosNuevos:number,advertencias?:{fila:number,mensaje:string,codigo:string}[],
   filas:number,cambios:number,correcciones:number,altas:number,categorias:number,bloques:number,
   errores:{fila:number,mensaje:string}[],revision:string,aplicado:boolean,muestra:string[][]
 }
@@ -17,6 +17,9 @@ export function BulkImport({tour,token,global,onBusy}:Props){
   const [status,setStatus]=useState('')
   const [limit,setLimit]=useState(20)
   const scores=kind==='resultados'
+  const schedule=kind==='programacion'
+  const scorers=kind==='anotadores'
+  const sheet=schedule?'Programación':scores?'Resultados':'Anotadores'
   function reset(){
     setReport(undefined);setError('');setLimit(20)
   }
@@ -29,7 +32,7 @@ export function BulkImport({tour,token,global,onBusy}:Props){
     setError('')
     setStatus(apply?'Guardando los bloques y actualizando las estadísticas…':'Validando el calendario y las filas…')
     try{
-      const path='/api/v1/admin/torneos/'+encodeURIComponent(tour)+'/carga-csv/'+kind+'?altas='+(!scores&&enroll)
+      const path='/api/v1/admin/torneos/'+encodeURIComponent(tour)+'/carga-csv/'+kind+'?altas='+(scorers&&enroll)
       const response=await fetch(path,{method:'POST',redirect:'error',cache:'no-store',body:file,
         headers:{Authorization:'Bearer '+token,'Content-Type':'text/csv;charset=UTF-8',
           ...(apply?{'X-Revision-CSV':report!.revision}:{})}})
@@ -52,16 +55,16 @@ export function BulkImport({tour,token,global,onBusy}:Props){
           <Download size={18} aria-hidden="true"/>Descargar plantilla XLSM
         </a>
         <div className="flex flex-wrap gap-2">
-          {['resultados','anotadores'].map(k=><button className={'flex items-center gap-2 '+(kind===k?'zd-primary':'')}
+          {['resultados','anotadores','programacion'].map(k=><button className={'flex items-center gap-2 '+(kind===k?'zd-primary':'')}
             key={k} aria-pressed={kind===k} onClick={()=>{
               if(k!==kind){reset();setKind(k);setEnroll(false);setFile(undefined)}
-            }}>{k==='resultados'?<><Goal size={18}/>Resultados</>:<><Medal size={18}/>Anotadores</>}</button>)}
+            }}>{k==='resultados'?<><Goal size={18}/>Resultados</>:k==='programacion'?<><CalendarDays size={18}/>Programación</>:<><Medal size={18}/>Anotadores</>}</button>)}
         </div>
-        <p>{scores?'Una fila por partido con los dos marcadores finales.':'Una fila por jugador, partido y tipo de anotación. La cantidad sustituye el total anterior de ese tipo.'}</p>
-        <label>Archivo CSV de {kind}<input key={kind} type="file" accept=".csv,text/csv" onChange={e=>{reset();setFile(e.target.files?.[0])}}/></label>
+        <p>{schedule?'Una fila por partido. Para mover la fecha o la hora conserva la categoría, el local, el visitante y la jornada. Usa sedes registradas.':scores?'Una fila por partido con los dos marcadores finales.':'Una fila por jugador, partido y tipo de anotación. La cantidad sustituye el total anterior de ese tipo.'}</p>
+        <label>Archivo CSV de {sheet}<input key={kind} type="file" accept=".csv,text/csv" onChange={e=>{reset();setFile(e.target.files?.[0])}}/></label>
         <p>Usa el CSV UTF-8 separado por comas que genera el XLSM. Puede incluir varios deportes y categorías del torneo. Máximo 10 MB y 10 000 filas.</p>
-        {!scores&&global&&<label className="guide-check"><input type="checkbox" checked={enroll} onChange={e=>{reset();setEnroll(e.target.checked)}}/>Crear jugadores faltantes e inscribirlos en su equipo</label>}
-        {!scores&&<p>{enroll?'Solo para categorías sin restricción de edad. Revisa las altas antes de confirmar.':'El nombre y el dorsal deben coincidir con la plantilla del equipo.'}</p>}
+        {scorers&&global&&<label className="guide-check"><input type="checkbox" checked={enroll} onChange={e=>{reset();setEnroll(e.target.checked)}}/>Crear jugadores faltantes e inscribirlos en su equipo</label>}
+        {scorers&&<p>{enroll?'Solo para categorías sin restricción de edad. Revisa las altas antes de confirmar.':'El nombre y el dorsal deben coincidir con la plantilla del equipo.'}</p>}
         <button className="zd-primary flex items-center justify-center gap-2" disabled={!file} onClick={()=>void upload(false)}><FileCheck2 size={17}/>Validar CSV</button>
       </fieldset>
       {error&&<p role="alert">{error}</p>}
@@ -69,22 +72,27 @@ export function BulkImport({tour,token,global,onBusy}:Props){
     </section>
     <section className="zd-card grid gap-4" aria-busy={!!status}>
       <h2>2. Revisa y confirma</h2>
-      {!report&&<p>La validación no guarda cambios. Se buscará cada partido por deporte, categoría, equipos, fecha y hora local del torneo.</p>}
+      {!report&&<p>La validación no guarda cambios. Se actualizan las coincidencias y se crean los registros faltantes. Se comparan deporte, categoría, equipos, fecha y hora local. Los equipos deben estar inscritos.</p>}
       {report&&<>
         {!!report.advertencias?.length&&<aside role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
-          <strong>Anotadores por revisar ({report.advertencias.length})</strong>
-          <p>{report.aplicado?'Se conservaron las anotaciones.':'Puedes importar los marcadores del CSV sin borrar las anotaciones existentes.'} Revisa después los anotadores en Resultados. Las estadísticas individuales pueden diferir del marcador hasta que los corrijas.</p>
+          <strong>Avisos de la carga ({report.advertencias.length})</strong>
+          {report.advertencias.some(w=>w.codigo==='REVISAR_ANOTADORES')&&<p>{report.aplicado?'Se conservaron las anotaciones.':'Puedes importar los marcadores del CSV sin borrar las anotaciones existentes.'} Revisa después los anotadores en Resultados. Las estadísticas individuales pueden diferir del marcador hasta que los corrijas.</p>}
           {report.advertencias.slice(0,limit).map(w=><p key={w.fila} className="mt-2"><strong>Fila {w.fila}</strong> · {w.mensaje}</p>)}
           {limit<report.advertencias.length&&<button disabled={!!status} onClick={()=>setLimit(limit+50)}>Mostrar más advertencias</button>}
         </aside>}
         {report.errores.length>0?<div>
-          <p role="alert">Se encontraron {report.errores.length} errores en {report.filas} filas. Corrige el CSV y vuelve a validarlo.</p>
-          {report.errores.slice(0,limit).map((e,i)=><p className="py-2 border-b" key={i}><strong>Fila {e.fila}</strong> · {e.mensaje}</p>)}
+          <p role="alert">{report.errores.length===1?'Se encontró 1 error':'Se encontraron '+report.errores.length+' errores'} en {report.filas} filas. Corrige el CSV y vuelve a validarlo.</p>
+          {report.errores.slice(0,limit).map((e,i)=><div key={i} className="py-3 border-b grid gap-1">
+            <strong>Fila {e.fila} · {e.mensaje.split('\n')[0]}</strong>
+            {e.mensaje.split('\n').slice(1).map((part,j)=><p key={j}>{part}</p>)}
+          </div>)}
           {limit<report.errores.length&&<button onClick={()=>setLimit(limit+50)}>Mostrar más errores</button>}
         </div>:<>
           <div className="grid grid-cols-2 gap-3">
             {Object.entries({'Filas leídas':report.filas,'Categorías':report.categorias,'Sin cambios':report.filas-report.cambios,
-              'Correcciones':report.correcciones,'Jugadores nuevos':report.altas,'Bloques de escritura':report.bloques}).map(([k,v])=>
+              [schedule?'Partidos nuevos':scores?'Resultados nuevos':'Anotaciones nuevas']:report.cambios-report.correcciones,
+              'Correcciones':report.correcciones,...(!schedule?{'Partidos nuevos':report.partidosNuevos}:{}),
+              ...(scorers?{'Jugadores nuevos':report.altas}:{}),'Bloques de escritura':report.bloques}).map(([k,v])=>
               <div className="rounded-lg bg-slate-50 p-3" key={k}><strong className="text-xl">{v}</strong><p>{k}</p></div>)}
           </div>
           {report.aplicado?<p role="status" className="guide-success">Importación completada. Se aplicaron {report.cambios} filas y se actualizaron las estadísticas.</p>:
@@ -96,7 +104,8 @@ export function BulkImport({tour,token,global,onBusy}:Props){
           {report.muestra.map((r,i)=><div className="border-t pt-2" key={i}>
             <p>{r[1]} · {r[2]} · {r[5]} {r[6]}</p>
             <strong>{r[3]} {scores?r[7]+' – '+r[8]:'vs.'} {r[4]}</strong>
-            {!scores&&<p>{r[7]} · N.º {r[8]} {r[9]} · {r[10].replaceAll('_',' ')} × {r[11]}</p>}
+            {schedule&&<p>{r[7]} · Jornada {r[8]} · {['true','sí','si'].includes(r[9].toLowerCase())?'Activo':'Inactivo'}</p>}
+            {scorers&&<p>{r[7]} · N.º {r[8]} {r[9]} · {r[10].replaceAll('_',' ')} × {r[11]}</p>}
           </div>)}
         </>}
       </>}

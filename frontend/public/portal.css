@@ -194,3 +194,9 @@ body:has(dialog[open]){overflow:hidden}
  .sportButtons{order:1;flex-basis:100%}
  .sportButtons button{flex:1;font-size:14px;padding:0 4px}
 }
+
+.results .heading{flex-wrap:wrap}
+@media(max-width:480px){
+ .results .search{width:100%}
+ .results .search input{flex:1}
+}

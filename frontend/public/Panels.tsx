@@ -4,18 +4,18 @@ import Crest from './Crest'
 export const pending=(m:Match)=>!m.resultadoConfirmado&&!['CANCELADO','SUSPENDIDO','FINALIZADO'].includes(m.estadoPartido)
 export const finished=(m:Match)=>m.resultadoConfirmado&&m.estadoPartido==='FINALIZADO'
 export const status=(m:Match)=>finished(m)?'Finalizado':label(m.estadoPartido)
-export function Fixtures({list,zone,teamFor,open}:{list:Match[];zone?:string;teamFor:(id:string)=>string;open:(m:Match)=>void}){
+export function Fixtures({list,zone,teamFor,open,category,previousDay}:{category?:string;previousDay?:string;list:Match[];zone?:string;teamFor:(id:string)=>string;open:(m:Match)=>void}){
  if(!list.length)return <p className="empty">No hay partidos para esta selección.</p>
  return list.map((m,i)=>{
   const home=teamFor(m.equipoLocalInscripcionId),away=teamFor(m.equipoVisitanteInscripcionId)
   const day=date(m.fechaHoraInicio,zone)
   return <div key={m.id}>
-   {(!i||date(list[i-1].fechaHoraInicio,zone)!==day)&&<div className="day">{day}</div>}
+   {((i?date(list[i-1].fechaHoraInicio,zone):previousDay)!==day)&&<div className="day">{day}</div>}
    <button className="fixture" onClick={()=>open(m)}>
     <span className="home">{label(home)}<Crest id={home}/></span>
     <span className="versus">{finished(m)?<strong>{m.marcadorLocal} – {m.marcadorVisitante}</strong>:pending(m)?date(m.fechaHoraInicio,zone,'time'):status(m)}</span>
     <span className="away"><Crest id={away}/>{label(away)}</span>
-    {m.sedeId&&<small className="place">{label(m.sedeId)}{m.grupoId&&' · Grupo '+m.grupoId}</small>}
+    {(category||m.sedeId)&&<small className="place">{[category,m.sedeId&&label(m.sedeId)].filter(Boolean).join(' · ')}{m.grupoId&&' · Grupo '+m.grupoId}</small>}
     <ChevronRight className="chev" size={17}/>
    </button>
   </div>
