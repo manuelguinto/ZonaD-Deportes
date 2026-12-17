@@ -113,4 +113,16 @@ class DomainRulesTest {
         verify(repo,never()).listAll(divisions);
         verify(repo,never()).listAll(divisions+"/otra/partidos");
     }
+
+    @Test void corregirOEliminarNoAlteraElMarcadorConfirmado() {
+        document(BASE,Map.of("deporteId","FUTBOL"));
+        document(BASE+"/partidos/p",Map.of("detalleAnotacionesCompleto",true,"marcadorLocal",2,"marcadorVisitante",0,
+            "equipoLocalInscripcionId","a","equipoVisitanteInscripcionId","b","estadoPartido","FINALIZADO"));
+        document(BASE+"/anotaciones/x",Map.of("partidoId","p","jugadorId","j","inscripcionId","a","tipoAnotacion","GOL","cantidad",2));
+        when(repo.listAll(BASE+"/plantillas")).thenReturn(List.of(Map.of("jugadorId","j","inscripcionId","a")));
+        DomainRules.update(repo,BASE+"/anotaciones","x",Map.of("cantidad",1));
+        DomainRules.update(repo,BASE+"/anotaciones","x",Map.of("activo",false));
+        verify(repo,times(2)).markDetailIncomplete(BASE+"/partidos/p");
+        verify(repo,never()).update(eq(BASE+"/partidos/p"),anyMap());
+    }
 }

@@ -9,7 +9,7 @@ export type Match={
  marcadorLocal?:number;marcadorVisitante?:number;resultadoConfirmado:boolean
 }
 export type Standing={equipoId:string;inscripcionId:string;grupoId?:string;clasificado:boolean;posicion:number;partidosJugados:number;partidosGanados:number;partidosEmpatados:number;partidosPerdidos:number;diferenciaGoles?:number;diferenciaPuntos?:number;golesFavor?:number;golesContra?:number;puntosFavor?:number;puntosContra?:number;puntosClasificacion:number}
-export type Leader={equipoId:string;inscripcionId:string;posicionRanking:number;goles:number;totalPuntos:number;totalCanastas:number;tirosLibres:number;dobles:number;triples:number}
+export type Leader={nombreJugador?:string;nombreEquipo?:string;dorsal?:number;equipoId:string;inscripcionId:string;posicionRanking:number;goles:number;totalPuntos:number;totalCanastas:number;tirosLibres:number;dobles:number;triples:number}
 export const part=encodeURIComponent
 export function useRows<T>(path:string,version:number){
  const key=path+'#'+version

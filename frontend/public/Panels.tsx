@@ -40,9 +40,11 @@ export function Standings({basket,teamDetail,table,expand}:Options&{table:Standi
 }
 export function Leaders({players,basket,teamDetail}:Options&{players:Leader[]}){
  return <section className="panel"><div className="heading"><h2><Medal/>{basket?'Líderes de anotación':'Goleadores'}</h2></div>
-  {!players.length?<p className="empty">Sin estadísticas individuales publicadas.</p>:<><div className="overflow-x-auto"><table><thead><tr><th>#</th><th>Equipo del jugador</th>{basket&&<><th>Libres</th><th>Dobles</th><th>Triples</th><th>Canastas</th></>}<th>{basket?'Puntos':'Goles'}</th></tr></thead>
-   <tbody>{players.map((p,i)=><tr key={i}><td>{p.posicionRanking}</td><td><button onClick={()=>teamDetail(p.equipoId)}><Crest id={p.equipoId} size={27}/>{label(p.equipoId)}</button></td>
+  {!players.length?<p className="empty">Sin estadísticas individuales publicadas.</p>:<><div className="overflow-x-auto"><table><thead><tr><th>#</th><th>Jugador y equipo</th>{basket&&<><th>Libres</th><th>Dobles</th><th>Triples</th><th>Canastas</th></>}<th>{basket?'Puntos':'Goles'}</th></tr></thead>
+   <tbody>{players.map((p,i)=><tr key={i}><td>{p.posicionRanking}</td><td><button onClick={()=>teamDetail(p.equipoId)}><Crest id={p.equipoId} size={27}/>
+    <span className="scorer">{p.nombreJugador||(p.dorsal!=null?'N.º '+p.dorsal:'Jugador sin nombre público')}
+     <small>{p.nombreEquipo||label(p.equipoId)}</small></span></button></td>
    {basket&&<><td>{p.tirosLibres}</td><td>{p.dobles}</td><td>{p.triples}</td><td>{p.totalCanastas}</td></>}<td>{basket?p.totalPuntos:p.goles}</td></tr>)}</tbody></table></div>
-   <p className="legend">Cada fila representa a un jugador. Se omiten las identidades privadas.</p></>}
+</>}
  </section>
 }

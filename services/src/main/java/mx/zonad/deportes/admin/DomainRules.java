@@ -47,14 +47,21 @@ public final class DomainRules {
         merged.putAll(changes);
         if (path.endsWith("/anotaciones") && !Objects.equals(previous.get("partidoId"), merged.get("partidoId")))
             throw invalid("partidoId");
-        validate(repo, path, id, merged);
+        var incomplete = new ArrayList<String>();
+        validate(repo, path, id, merged, incomplete);
         var patch = new HashMap<>(changes);
         if (previous.containsKey("version")) patch.putIfAbsent("version", previous.get("version"));
         guard(repo, path);
-        return repo.update(path + "/" + id, patch);
+        var saved = repo.update(path + "/" + id, patch);
+        incomplete.forEach(repo::markDetailIncomplete);
+        return saved;
     }
 
     public static void validate(FirestoreRepository repo, String path, String id, Map<String,Object> row) {
+        validate(repo,path,id,row,null);
+    }
+
+    private static void validate(FirestoreRepository repo, String path, String id, Map<String,Object> row, List<String> incomplete) {
         FirestoreRepository.requireId(id);
         if (row.containsKey("id") && !id.equals(row.get("id"))) throw invalid("id");
         for (String field : List.of("activo", "publicado", "resultadoConfirmado", "detalleAnotacionesCompleto", "permiteEmpate"))
@@ -103,7 +110,10 @@ public final class DomainRules {
                     if ("CANCELADO".equals(game.get("estadoPartido")) && active(row)) throw invalid("partidoId");
                     if (active(row) && row.containsKey("claveOrigen"))
                         unique(repo, path, id, "claveOrigen", text(row, "claveOrigen"));
-                    reconcile(repo, base, match, game, sport(repo, require(repo, base)), id, row);
+                    if (!reconcile(repo, base, match, game, sport(repo, require(repo, base)), id, row)) {
+                        if (incomplete == null) throw invalid("detalle y marcador");
+                        incomplete.add(base + "/partidos/" + match);
+                    }
                 }
                 case "posiciones", "lideres" -> throw invalid("vista calculada");
                 default -> { }
@@ -154,7 +164,7 @@ public final class DomainRules {
             if (confirmed && a == b && !strategy.admiteEmpate(division))
                 throw invalid("empate");
             if (Boolean.TRUE.equals(row.get("detalleAnotacionesCompleto")))
-                reconcile(repo, base, id, row, strategy, null, null);
+                if (!reconcile(repo, base, id, row, strategy, null, null)) throw invalid("detalle y marcador");
         } else if (Boolean.TRUE.equals(row.get("detalleAnotacionesCompleto"))) throw invalid("marcador");
     }
 
@@ -165,7 +175,7 @@ public final class DomainRules {
             throw invalid("fechaHoraFin");
     }
 
-    private static void reconcile(FirestoreRepository repo, String base, String match, Map<String,Object> game,
+    private static boolean reconcile(FirestoreRepository repo, String base, String match, Map<String,Object> game,
                                   DeporteStrategy sport, String editedId, Map<String,Object> change) {
         var details = new ArrayList<Map<String,Object>>();
         for (var item : repo.listAll(base + "/anotaciones"))
@@ -190,9 +200,8 @@ public final class DomainRules {
             if (local != "AUTOGOL".equals(kind)) home = Math.addExact(home, points);
             else away = Math.addExact(away, points);
         }
-        if (Boolean.TRUE.equals(game.get("detalleAnotacionesCompleto"))
-                && (home != number(game, "marcadorLocal") || away != number(game, "marcadorVisitante")))
-            throw invalid("detalle y marcador");
+        return !Boolean.TRUE.equals(game.get("detalleAnotacionesCompleto"))
+                || home == number(game, "marcadorLocal") && away == number(game, "marcadorVisitante");
     }
 
     private static boolean active(Map<String,Object> row) {

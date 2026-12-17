@@ -56,6 +56,24 @@ function Portal(){
  const basket=d?.deporteId==='BASQUETBOL'
  const category=categories.rows.find(c=>c.id===d?.categoriaId)?.nombre||label(d?.categoriaId)
  const zone=t?.zonaHoraria
+ const matchDivision=all?detailDivision:d?.id
+ const scorers=useRows<{inscripcionId:string;nombreJugador?:string;dorsal?:number;tipoAnotacion:string;totalPuntos:number}>(
+  overlay==='partido'&&match&&finished(match)&&t&&matchDivision?
+   'torneos/'+part(t.id)+'/divisiones/'+part(matchDivision)+'/partidos/'+part(match.id)+'/anotadores':'',version)
+ function matchScorers(id:string){
+  const rows=scorers.rows.filter(s=>s.inscripcionId===id)
+  if(!rows.length)return null
+  return <ul className="match-scorers" aria-label={'Anotadores de '+label(teamFor(id))}>
+   {rows.map((s,index)=>{
+    const count=s.totalPuntos
+    const unit=s.tipoAnotacion==='AUTOGOL'?(count===1?'autogol':'autogoles'):basket?(count===1?'punto':'puntos'):(count===1?'gol':'goles')
+    return <li key={index}>
+     <span>{s.nombreJugador||(s.dorsal!=null?'N.º '+s.dorsal:'Jugador sin nombre público')}</span>
+     <b>{count} {unit}</b>
+    </li>
+   })}
+  </ul>
+ }
  const groupOptions=all?[...new Set(daily.rows.flatMap(r=>r.matches.map(m=>m.grupoId)).filter((id):id is string=>!!id))].sort().map(id=>({id,nombre:'Grupo '+id})):groups.rows
  const teamFor=(id:string)=>(detail?.entries??entries.rows).find(e=>e.id===id)?.equipoId||id
  const games=(detail?.matches??matches.rows).filter(m=>!group||m.grupoId===group).sort((a,b)=>(a.fechaHoraInicio||'~').localeCompare(b.fechaHoraInicio||'~'))
@@ -207,7 +225,12 @@ function Portal(){
      <p>{match.jornada?'Jornada '+match.jornada:'Sin jornada'} · {status(match)}</p>
      <div className="duel">{[match.equipoLocalInscripcionId,match.equipoVisitanteInscripcionId].map((id,i)=><div key={id}>
       {i===1&&<strong>{finished(match)?match.marcadorLocal+' – '+match.marcadorVisitante:'VS'}</strong>}
-      <button onClick={()=>teamDetail(teamFor(id))}><Crest id={teamFor(id)} size={64}/>{label(teamFor(id))}</button></div>)}</div>
+      <button onClick={()=>teamDetail(teamFor(id))}><Crest id={teamFor(id)} size={64}/>{label(teamFor(id))}</button>
+      {finished(match)&&matchScorers(id)}
+     </div>)}</div>
+     {finished(match)&&(scorers.loading||scorers.error||!scorers.rows.length)&&<p role="status">
+      {scorers.loading?'Cargando anotadores…':scorers.error?'No se pudieron consultar los anotadores.':'Sin anotadores registrados.'}
+     </p>}
      <p className="capitalize">{date(match.fechaHoraInicio,zone)} · {date(match.fechaHoraInicio,zone,'time')}</p>
      <p><MapPin size={16}/>{label(match.sedeId)}</p></div>}
     {overlay==='equipo'&&<><div className="detail"><Crest id={team} size={66}/><h2>{label(team)}</h2>

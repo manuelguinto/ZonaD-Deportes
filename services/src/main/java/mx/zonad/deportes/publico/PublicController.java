@@ -8,6 +8,8 @@ import mx.zonad.deportes.repository.FirestoreRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +17,23 @@ import java.util.Map;
 @RequestMapping("/api/v1/public")
 public class PublicController {
     private final FirestoreRepository repository;
-    public PublicController(FirestoreRepository repository) { this.repository = repository; }
+    private final boolean localPreview;
+
+    public PublicController(FirestoreRepository repository) { this(repository,false); }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PublicController(FirestoreRepository repository, org.springframework.core.env.Environment environment) {
+        this(repository,!mx.zonad.deportes.config.FirestoreConfig.isolated(environment));
+    }
+
+    PublicController(FirestoreRepository repository, boolean localPreview) {
+        this.repository = repository;
+        this.localPreview = localPreview;
+    }
+
+    private boolean showName(Map<String,Object> member) {
+        return Boolean.TRUE.equals(member.getOrDefault("autorizadoPublicacionNombre",localPreview));
+    }
 
     @GetMapping("/deportes")
     public ApiResponse<List<PublicView>> deportes(@RequestParam(defaultValue = "100") int limite,
@@ -70,7 +88,76 @@ public class PublicController {
             @RequestParam(defaultValue = "100") int limite, HttpServletRequest request) {
         if (!PublicView.RESOURCES.contains(collection))
             throw new BusinessException("RUTA_INVALIDA", "Coleccion no disponible publicamente", HttpStatus.NOT_FOUND);
-        return list(divisionPath(torneoId, divisionId) + "/" + collection, collection, limite, request);
+        String base = divisionPath(torneoId, divisionId);
+        if ("lideres".equals(collection)) return leaders(base, limite, request);
+        return list(base + "/" + collection, collection, limite, request);
+    }
+
+    private ApiResponse<List<PublicView>> leaders(String base, int limit, HttpServletRequest request) {
+        var rows = repository.list(base + "/lideres", null, null, limit).stream()
+                .filter(PublicController::active).toList();
+        return playerRows(base,"lideres",rows,request);
+    }
+
+    @GetMapping("/torneos/{torneoId}/divisiones/{divisionId}/partidos/{partidoId}/anotadores")
+    public ApiResponse<List<PublicView>> scorers(@PathVariable String torneoId, @PathVariable String divisionId,
+            @PathVariable String partidoId, HttpServletRequest request) {
+        String base = divisionPath(torneoId,divisionId);
+        var game = requireVisible(base+"/partidos/"+partidoId,"partidos");
+        if (!Boolean.TRUE.equals(game.get("resultadoConfirmado")) || !"FINALIZADO".equals(game.get("estadoPartido")))
+            return ApiResponse.ok("Sin resultado confirmado",List.of(),trace(request));
+        record Key(String player,String team,boolean ownGoal) {}
+        var totals = new java.util.LinkedHashMap<Key,Long>();
+        for (var event : repository.matchEvents(base,partidoId)) {
+            if (!active(event) || !partidoId.equals(event.get("partidoId"))
+                    || !(event.get("jugadorId") instanceof String player)
+                    || !(event.get("inscripcionId") instanceof String team)
+                    || !(event.get("cantidad") instanceof Number count) || count.longValue() <= 0
+                    || !(event.get("tipoAnotacion") instanceof String kind)) continue;
+            if (!team.equals(game.get("equipoLocalInscripcionId")) && !team.equals(game.get("equipoVisitanteInscripcionId"))) continue;
+            int value = switch(kind) {
+                case "GOL","GOL_PENAL","AUTOGOL","TIRO_LIBRE" -> 1;
+                case "DOBLE" -> 2;
+                case "TRIPLE" -> 3;
+                default -> 0;
+            };
+            if (value > 0) totals.merge(new Key(player,team,"AUTOGOL".equals(kind)),count.longValue()*value,Long::sum);
+        }
+        var rows = totals.entrySet().stream().sorted(Map.Entry.<Key,Long>comparingByValue().reversed())
+                .map(e -> Map.<String,Object>of("jugadorId",e.getKey().player(),"inscripcionId",e.getKey().team(),
+                        "tipoAnotacion",e.getKey().ownGoal()?"AUTOGOL":"TOTAL","totalPuntos",e.getValue())).toList();
+        return playerRows(base,"anotaciones",rows,request);
+    }
+
+    private ApiResponse<List<PublicView>> playerRows(String base,String collection,List<Map<String,Object>> rows,
+                                                    HttpServletRequest request) {
+        var roster = new HashMap<Object,Map<String,Object>>();
+        if (!rows.isEmpty()) for (var member : repository.listAll(base + "/plantillas"))
+            if (active(member) && member.get("jugadorId") instanceof String id) roster.put(id,member);
+        var players = new HashSet<String>();
+        var teams = new HashSet<String>();
+        for (var row : rows) {
+            if (row.get("equipoId") instanceof String team) teams.add(team);
+            var member = roster.get(row.get("jugadorId"));
+            if (member != null && member.get("inscripcionId") instanceof String entry && entry.equals(row.get("inscripcionId"))
+                    && showName(member))
+                players.add((String)row.get("jugadorId"));
+        }
+        var names = repository.catalogNames("jugadores",players);
+        var clubs = repository.catalogNames("equipos",teams);
+        var result = rows.stream().map(row -> {
+            var view = PublicView.from(collection,row);
+            var member = roster.get(row.get("jugadorId"));
+            if (member != null && member.get("inscripcionId") instanceof String entry && entry.equals(row.get("inscripcionId"))) {
+                if (member.get("dorsal") instanceof Number n) view.fields().put("dorsal",n);
+                if (showName(member) && names.containsKey(row.get("jugadorId")))
+                    view.fields().put("nombreJugador",names.get(row.get("jugadorId")));
+            }
+            if (row.get("equipoId") instanceof String team && clubs.containsKey(team))
+                view.fields().put("nombreEquipo",clubs.get(team));
+            return view;
+        }).toList();
+        return ApiResponse.ok("Consulta realizada",result,trace(request));
     }
 
     @GetMapping("/torneos/{torneoId}/divisiones/{divisionId}/partidos/{partidoId}")

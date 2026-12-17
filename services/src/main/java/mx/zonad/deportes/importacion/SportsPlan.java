@@ -86,7 +86,7 @@ final class SportsPlan {
         final DeporteStrategy sport;
         final Map<String,Map<String,Object>> matches=new HashMap<>(), roster=new HashMap<>(), events=new HashMap<>();
         final Map<String,Map<String,Object>> registrations=new HashMap<>(), rounds=new HashMap<>();
-        final Set<String> occupied=new HashSet<>();
+        final Set<String> occupied=new HashSet<>(), eventIds=new HashSet<>();
         final Map<String,String> teamNames=new HashMap<>();
         final Map<String,List<Map<String,Object>>> byGame=new HashMap<>();
         final Map<String,Map<String,Object>> touched=new HashMap<>();
@@ -115,7 +115,9 @@ final class SportsPlan {
             }
             if(eventsFile) for(var person:repo.listAll(base+"plantillas")) if(active(person))
                 index(roster,key(person.get("inscripcionId"),person.get("dorsal")),person);
-            if(!schedule)for(var event:repo.listAll(base+"anotaciones")) if(active(event)){
+            if(!schedule)for(var event:repo.listAll(base+"anotaciones")){
+                eventIds.add(id(event));
+                if(!active(event))continue;
                 byGame.computeIfAbsent(event.get("partidoId").toString(),k->new ArrayList<>()).add(event);
                 index(events,key(event.get("partidoId"),event.get("inscripcionId"),event.get("jugadorId"),event.get("tipoAnotacion")),event);
             }
@@ -245,6 +247,7 @@ final class SportsPlan {
                 previous=events.get(eventKey);
                 check(previous!=AMBIGUOUS,"Hay varias anotaciones del mismo tipo para ese jugador. Revísalas antes de importar.");
                 String eventId=previous==null?"csv-"+hash(eventKey):id(previous);
+                if(previous==null)while(eventIds.contains(eventId))eventId="csv-"+hash(eventId);
                 path=base+"anotaciones/"+eventId;
                 check(seen.add(path),"Jugador y tipo repetidos en este partido. Agrupa la cantidad en una fila.");
                 if(previous==null||!same(previous,"cantidad",quantity)){

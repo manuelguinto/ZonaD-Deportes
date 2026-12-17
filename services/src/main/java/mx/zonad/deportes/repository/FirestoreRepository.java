@@ -191,6 +191,16 @@ public class FirestoreRepository {
         return new IllegalStateException("Error de persistencia " + code, e);
     }
 
+    public List<Map<String,Object>> matchEvents(String base, String match) {
+        requireId(match);
+        try {
+            return firestore.collection(prefix + base + "/anotaciones").whereEqualTo("partidoId",match)
+                    .get().get().getDocuments().stream().map(FirestoreRepository::data).toList();
+        } catch (InterruptedException | ExecutionException e) {
+            throw failure(e);
+        }
+    }
+
     public List<Map<String,Object>> listAll(String path) {
         List<Map<String,Object>> rows = new ArrayList<>();
         String after = null;
@@ -202,7 +212,30 @@ public class FirestoreRepository {
         }
     }
 
-    // Serializa altas con identificadores distintos incluso si la consulta inicial estaba vacia.
+    public void markDetailIncomplete(String path) {
+        if (transaction == null) throw new IllegalStateException("Se requiere transaccion");
+        transaction.update(firestore.document(prefix + path), "detalleAnotacionesCompleto", false,
+                "version", FieldValue.increment(1), "fechaActualizacion", Instant.now().toString());
+    }
+
+    public Map<String,String> catalogNames(String collection, Set<String> ids) {
+        if (!Set.of("equipos","jugadores").contains(collection)) throw new IllegalArgumentException();
+        var names = new HashMap<String,String>();
+        if (ids.isEmpty()) return names;
+        var refs = ids.stream().map(id -> {
+            requireId(id);
+            return firestore.document(prefix + collection + "/" + id);
+        }).toArray(DocumentReference[]::new);
+        try {
+            for (var doc : firestore.getAll(refs,FieldMask.of("activo","nombre")).get())
+                if (doc.exists() && !Boolean.FALSE.equals(doc.get("activo")) && doc.get("nombre") instanceof String name)
+                    names.put(doc.getId(), name);
+            return names;
+        } catch (InterruptedException | ExecutionException e) {
+            throw failure(e);
+        }
+    }
+
     public void guardTournament(String path) {
         if (transaction == null) throw new IllegalStateException("Se requiere transaccion");
         findById(path).orElseThrow(() ->

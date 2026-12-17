@@ -5,7 +5,7 @@ import {useEffect,useState,type FormEvent} from 'react'
 import {FileUp, Megaphone, CalendarDays, Trophy, UsersRound, Shirt, Medal, ListChecks} from 'lucide-react'
 import './guide.css'
 
-type Item={rama?:string,zonaHoraria?:string,fechaHoraFin?:string,fechaInicio?:string,fechaFin?:string,id:string,nombre?:string,activo?:boolean,version?:number,deporteId?:string,categoriaId?:string,
+type Item={autorizadoPublicacionNombre?:boolean,rama?:string,zonaHoraria?:string,fechaHoraFin?:string,fechaInicio?:string,fechaFin?:string,id:string,nombre?:string,activo?:boolean,version?:number,deporteId?:string,categoriaId?:string,
   edadMaxima?:number,edadMinima?:number,fechaCorteEdad?:string,equipoId?:string,jugadorId?:string,
   inscripcionId?:string,dorsal?:number,sedeId?:string,equipoLocalInscripcionId?:string,equipoVisitanteInscripcionId?:string,
   fechaHoraInicio?:string,estadoPartido?:string,marcadorLocal?:number,marcadorVisitante?:number,jornada?:number,
@@ -15,6 +15,7 @@ const steps=['Torneos','Deporte y categorías','Equipos','Jugadores','Calendario
 const icons=[Trophy,Medal,UsersRound,Shirt,CalendarDays,ListChecks,Megaphone,FileUp]
 const headings=['Nuevo torneo','Nueva categoría','Inscribir equipo','Registrar jugador','Programar partido','Resultado del partido']
 const defaults=[{id:'FUTBOL',nombre:'Fútbol'},{id:'BASQUETBOL',nombre:'Básquetbol'}]
+const showName=(member?:Item)=>member?.autorizadoPublicacionNombre??import.meta.env.DEV
 const encode=encodeURIComponent
 const label=(items:Item[],id?:string)=>items.find(i=>i.id===id)?.nombre
 const norm=(s:string)=>s.trim().toLocaleLowerCase('es-MX')
@@ -60,6 +61,7 @@ export function Guide({session}:{session:Session}){
   const [team,setTeam]=useState('')
   const [home,setHome]=useState('')
   const [game,setGame]=useState('')
+  const [eventId,setEventId]=useState('')
   const [edit,setEdit]=useState<Item>()
   const [sportEdit,setSportEdit]=useState(false)
   const [age,setAge]=useState('')
@@ -131,11 +133,17 @@ export function Guide({session}:{session:Session}){
   const games=partidos.slice().sort((a,b)=>(a.fechaHoraInicio?Date.parse(a.fechaHoraInicio):Infinity)-(b.fechaHoraInicio?Date.parse(b.fechaHoraInicio):Infinity)).map(g=>({...g,
     nombre:(label(teams,g.equipoLocalInscripcionId)||'Local')+' vs. '+(label(teams,g.equipoVisitanteInscripcionId)||'Visitante')}))
   const match=games.find(g=>g.id===game)
+  const events=anotaciones.filter(a=>a.partidoId===game)
+  const eventEdit=events.find(a=>a.id===eventId)
+  function selectEvent(a?:Item){
+    setEventId(a?.id??'');setTeam(a?.inscripcionId??'');setError('');setNotice('')
+    if(a)requestAnimationFrame(()=>document.getElementById('event-form')?.scrollIntoView({block:'center'}))
+  }
   const sides=teams.filter(t=>match&&[match.equipoLocalInscripcionId,match.equipoVisitanteInscripcionId].includes(t.id))
   const football=sport==='FUTBOL'
   const ageRequired=category?.edadMaxima!=null||category?.edadMinima!=null
   function move(n:number){
-    go(n);setSportEdit(false);setEdit(undefined);setTeam('');setHome('');setGame('');setAge('');setError('');setNotice('')
+    go(n);setEventId('');setSportEdit(false);setEdit(undefined);setTeam('');setHome('');setGame('');setAge('');setError('');setNotice('')
   }
   function begin(row:Item,isSport=false){
     setEdit(row);setSportEdit(isSport);setError('');setNotice('')
@@ -192,14 +200,16 @@ export function Guide({session}:{session:Session}){
         }else if(step===3){
           const dorsal=Number(field('number'))
           if(people.some(p=>p.id!==edit.id&&p.inscripcionId===team&&p.dorsal===dorsal))throw Error('Ese número ya está ocupado en este equipo.')
-          const changed=dorsal!==edit.dorsal
-          if(changed)await patch(root+'plantillas',edit,{dorsal})
+          const autorizadoPublicacionNombre=f.has('publishName')
+          const visibilityChanged=autorizadoPublicacionNombre!==showName(edit)
+          const changed=dorsal!==edit.dorsal||visibilityChanged
+          if(changed)await patch(root+'plantillas',edit,{dorsal,...(visibilityChanged?{autorizadoPublicacionNombre}:{})})
           if(global&&record&&name!==record.nombre){
             try{await patch('jugadores',record,{nombre:name})}
             catch(e){
               if(!changed)throw e
               move(step);reload(n=>n+1)
-              throw Error('Se guardó el número, pero falta corregir el nombre. '+(e as Error).message)
+              throw Error('Se actualizó la plantilla, pero falta corregir el nombre. '+(e as Error).message)
             }
           }
         }
@@ -236,7 +246,7 @@ export function Guide({session}:{session:Session}){
           if(record&&record.fechaNacimiento!==field('birth'))throw Error('La fecha no coincide con el registro privado. Revisa la fecha de nacimiento.')
           if(!record)await create(privatePath,{id:jugadorId,fechaNacimiento:field('birth')})
         }
-        await create(root+'plantillas',{inscripcionId:team,jugadorId,dorsal})
+        await create(root+'plantillas',{inscripcionId:team,jugadorId,dorsal,...(import.meta.env.DEV&&f.has('publishName')?{}:{autorizadoPublicacionNombre:f.has('publishName')})})
       }else if(step===4){
         const old=edit?.fechaHoraInicio
         const fechaHoraInicio=old&&localTime(old,zone)===field('start')?old:instant(field('start'),zone)
@@ -258,8 +268,14 @@ export function Guide({session}:{session:Session}){
         if(field('player')){
           const tipoAnotacion=field('kind'),cantidad=Number(field('quantity'))
           const valorUnitario=tipoAnotacion==='TRIPLE'?3:tipoAnotacion==='DOBLE'?2:1
-          await api(path+'/anotaciones','PUT',{jugadorId:field('player'),inscripcionId:team,tipoAnotacion,cantidad,valorUnitario,totalPuntos:valorUnitario*cantidad})
-          setTeam('')
+          const body={jugadorId:field('player'),inscripcionId:team,tipoAnotacion,cantidad,valorUnitario,totalPuntos:valorUnitario*cantidad}
+          if(eventEdit){
+            await patch(root+'anotaciones',eventEdit,body)
+            selectEvent();setNotice('Anotación actualizada. Se conservó el marcador final.')
+            return
+          }
+          await api(path+'/anotaciones','PUT',body)
+          selectEvent()
         }else{
           await api(path+'/resultado','PUT',{marcadorLocal:Number(field('local')),marcadorVisitante:Number(field('visitor')),version:match?.version})
         }
@@ -305,7 +321,7 @@ export function Guide({session}:{session:Session}){
         <h2>{edit?'Editar '+(sportEdit?'deporte':['torneo','categoría','equipo','jugador','partido'][step]):headings[step]}</h2>
         {edit&&(sportEdit||global&&(step===2||step===3))&&<p>El cambio de nombre se reflejará en todos los torneos que usan este registro.</p>}
         {step===1&&!sportEdit&&<p>Al guardar, la categoría quedará asociada al deporte y al torneo seleccionados.</p>}
-        {step===5&&<label>Partido<select value={game} onChange={e=>{setGame(e.target.value);setTeam('');setError('');setNotice('')}}>
+        {step===5&&<label>Partido<select value={game} onChange={e=>{setGame(e.target.value);selectEvent()}}>
           <option value="">Elige un partido</option>{games.filter(g=>g.estadoPartido!=='CANCELADO').map(g=><option key={g.id} value={g.id}>{g.nombre} · {date(g,zone)}</option>)}</select></label>}
         {(step!==5||match)&&<form key={edit?(sportEdit?'sport:':'edit:')+edit.id:'new:'+(game||division||sport)} onSubmit={submit}>
           <fieldset className="grid gap-4" disabled={busy}>
@@ -327,6 +343,7 @@ export function Guide({session}:{session:Session}){
               <label>Equipo<select disabled={!!edit} required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Selecciona un equipo</option><Options items={teams}/></select></label>
               {!edit&&<Catalog title="Jugador" items={jugadores.filter(j=>!people.some(p=>p.jugadorId===j.id))}/>}
               <label>Número de camiseta<input required name="number" defaultValue={edit?.dorsal} type="number" min="0" max="999"/></label>
+              <label className="guide-check"><input type="checkbox" name="publishName" defaultChecked={showName(edit)}/> {import.meta.env.DEV?'Mostrar el nombre en las estadísticas locales':'Tengo autorización para publicar el nombre en los líderes de esta categoría'}</label>
               {!edit&&ageRequired&&<label>Fecha de nacimiento · privada<input name="birth" type="date" required max={category?.fechaCorteEdad}/></label>}
             </>}
             {step===4&&<>
@@ -348,16 +365,41 @@ export function Guide({session}:{session:Session}){
         {step===5&&match&&<>
           <h2>Anotaciones por jugador</h2>
           <p>El detalle individual se registra por separado del marcador final.</p>
-          <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-3">
+          <form id="event-form" key={game+'-'+eventId} onSubmit={submit}><fieldset disabled={busy} className="grid gap-3">
             <label>Equipo<select required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Selecciona el equipo</option><Options items={sides}/></select></label>
-            <label>Jugador<select key={team} name="player" required><option value="">Número y nombre</option>
+            <label>Jugador<select defaultValue={eventEdit?.inscripcionId===team?eventEdit.jugadorId:''} key={team} name="player" required><option value="">Número y nombre</option>
               {people.filter(p=>p.inscripcionId===team).map(p=><option key={p.id} value={p.jugadorId}>{p.nombre}</option>)}</select></label>
             {team&&!people.some(p=>p.inscripcionId===team)&&<p>Este equipo todavía no tiene jugadores registrados.</p>}
-            <label>Tipo<select name="kind">{football?<><option value="GOL">Gol</option><option value="GOL_PENAL">Gol de penal</option><option value="AUTOGOL">Autogol</option></>:<><option value="TIRO_LIBRE">Tiro libre</option><option value="DOBLE">Doble</option><option value="TRIPLE">Triple</option></>}</select></label>
-            <label>Cantidad<input required type="number" name="quantity" min="1" defaultValue="1"/></label>
-            <button>Agregar anotación</button>
+            <label>Tipo<select name="kind" defaultValue={eventEdit?.tipoAnotacion}>{football?<><option value="GOL">Gol</option><option value="GOL_PENAL">Gol de penal</option><option value="AUTOGOL">Autogol</option></>:<><option value="TIRO_LIBRE">Tiro libre</option><option value="DOBLE">Doble</option><option value="TRIPLE">Triple</option></>}</select></label>
+            <label>Cantidad<input required type="number" name="quantity" min="1" defaultValue={eventEdit?.cantidad??1}/></label>
+            <button className="zd-primary">{eventEdit?'Guardar anotación':'Agregar anotación'}</button>
+            {eventEdit&&<button type="button" onClick={()=>selectEvent()}>Cancelar edición</button>}
           </fieldset></form>
-          {anotaciones.filter(a=>a.partidoId===game).map(a=><p key={a.id}>{people.find(p=>p.jugadorId===a.jugadorId)?.nombre} · {a.tipoAnotacion?.replaceAll('_',' ')} × {a.cantidad}</p>)}
+          {events.map(a=>{
+            const person=people.find(p=>p.jugadorId===a.jugadorId&&p.inscripcionId===a.inscripcionId)
+            const description=(person?.nombre||'Jugador sin ficha')+' · '+a.tipoAnotacion?.replaceAll('_',' ')+' × '+a.cantidad
+            return <div key={a.id} className="grid gap-2 border-t pt-3">
+              <strong>{description}</strong>
+              <p>{label(teams,a.inscripcionId)}</p>
+              {manage&&<div className="flex flex-wrap gap-2">
+                <button disabled={busy} onClick={()=>selectEvent(a)}>Editar anotación</button>
+                <button disabled={busy} onClick={()=>{
+                  if(confirm('¿Eliminar '+description+'? Se conservará el marcador final.'))void run(async()=>{
+                    await api(root+'anotaciones/'+encode(a.id),'PATCH',{activo:false,version:a.version})
+                    selectEvent();setNotice('Anotación eliminada. Se conservó el marcador final.')
+                  })
+                }}>Eliminar</button>
+                {person&&<button disabled={busy} onClick={()=>{
+                  const publish=!showName(person)
+                  if(publish&&!confirm('¿Confirmas que tienes autorización para publicar el nombre de '+person.nombre+' en esta categoría?'))return
+                  void run(async()=>{
+                    await api(root+'plantillas/'+encode(person.id),'PATCH',{version:person.version,autorizadoPublicacionNombre:publish})
+                    setNotice(publish?'Nombre visible en las estadísticas.':'Se mostrará solo el dorsal.')
+                  })
+                }}>{showName(person)?'Ocultar nombre':'Publicar nombre'}</button>}
+              </div>}
+            </div>
+          })}
         </>}
       </section>}
       <section className="zd-card">
